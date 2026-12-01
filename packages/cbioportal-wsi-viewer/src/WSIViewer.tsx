@@ -1007,9 +1007,12 @@ export default class WSIViewer extends React.Component<WsiViewerProps, {}> {
         }
 
         if (actionType === 'select_slide') {
-            const slideKey = parameters.slide_id;
-            const entry = this.servableSlides.find(
-                candidate => candidate.slide.slide_key === slideKey
+            const entry = findBySlideKey(
+                this.servableSlides,
+                typeof parameters.slide_id === 'string'
+                    ? parameters.slide_id
+                    : undefined,
+                candidate => candidate.slide.slide_key
             );
             if (!entry || !this.slideMatchesAgentFilters(entry)) {
                 return {
@@ -1023,7 +1026,8 @@ export default class WSIViewer extends React.Component<WsiViewerProps, {}> {
                 entry.sample
             );
             return selection.status === 'ready' &&
-                this.viewerState.selectedSlide?.slide_key === slideKey
+                this.viewerState.selectedSlide?.slide_key ===
+                    entry.slide.slide_key
                 ? { success: true, detail: 'Slide selected.' }
                 : {
                       success: false,
