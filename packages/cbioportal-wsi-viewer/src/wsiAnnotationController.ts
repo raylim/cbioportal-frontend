@@ -93,6 +93,7 @@ import {
     WsiPlacedLabel,
     WsiScreenBox,
 } from './wsiAnnotationSpatial';
+import { slideKeysMatch } from './wsiSlideId';
 
 export type WsiAnnotationTool =
     | 'rectangle'
@@ -1769,7 +1770,7 @@ export class WsiAnnotationController implements WsiSlideNotesHost {
 
     /**
      * Opens the requested annotation when its slide (the link's slide key,
-     * when it names one) is loaded and shown. It is used once: opened, or
+     * in either key form, when it names one) is loaded and shown. It is used once: opened, or
      * reported missing; the host is told, e.g. to drop it from the URL.
      */
     @action
@@ -1778,7 +1779,8 @@ export class WsiAnnotationController implements WsiSlideNotesHost {
         if (
             !request ||
             !this.slideKey ||
-            (request.slideKey && request.slideKey !== this.slideKey) ||
+            (request.slideKey &&
+                !slideKeysMatch(request.slideKey, this.slideKey)) ||
             this.loading ||
             !this.osdViewer?.viewport
         ) {
