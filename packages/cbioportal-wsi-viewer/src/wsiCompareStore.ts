@@ -1,5 +1,6 @@
 import { WsiPoint } from './wsiAnnotationGeometryUtils';
 import { WsiAlignmentPair, WsiTransformModel } from './wsiCompareTransform';
+import { slideKeysMatch } from './wsiSlideId';
 
 /**
  * A slide pair's alignment as kept in this browser: the point pairs, the
@@ -41,6 +42,48 @@ function storage(): Storage | null {
     }
 }
 
+/**
+ * The stored record of a slide pair: under its own storage key, or else under
+ * the pair's keys in the other slide key form (see `slideKeysMatch`), so an
+ * alignment saved with 12-hex keys is found for the same slides' WSI- keys and
+ * the reverse. Keys in either form keep the same order, so the stored `first`
+ * slide is the same.
+ */
+function readStoredRecord(store: Storage, key: string): string | null {
+    const raw = store.getItem(key);
+    if (raw !== null) return raw;
+    let found: string | null = null;
+    for (let index = 0; index < store.length; index++) {
+        const storedKey = store.key(index);
+        if (
+            storedKey &&
+            storedKey.startsWith(WSI_ALIGNMENT_STORAGE_PREFIX) &&
+            slideKeysMatch(storedKey, key)
+        ) {
+            if (found !== null) return null;
+            found = store.getItem(storedKey);
+        }
+    }
+    return found;
+}
+
+/** Removes the pair's records stored under its keys in the other form. */
+function removeOtherFormRecords(store: Storage, key: string): void {
+    const stale: string[] = [];
+    for (let index = 0; index < store.length; index++) {
+        const storedKey = store.key(index);
+        if (
+            storedKey &&
+            storedKey !== key &&
+            storedKey.startsWith(WSI_ALIGNMENT_STORAGE_PREFIX) &&
+            slideKeysMatch(storedKey, key)
+        ) {
+            stale.push(storedKey);
+        }
+    }
+    stale.forEach(storedKey => store.removeItem(storedKey));
+}
+
 function isPoint(value: unknown): value is WsiPoint {
     const point = value as WsiPoint | null;
     return (
@@ -65,8 +108,10 @@ export function loadAlignment(
 ): WsiStoredAlignment | null {
     let raw: string | null = null;
     try {
-        raw =
-            storage()?.getItem(alignmentStorageKey(leftKey, rightKey)) ?? null;
+        const store = storage();
+        raw = store
+            ? readStoredRecord(store, alignmentStorageKey(leftKey, rightKey))
+            : null;
     } catch (_) {
         return null;
     }
@@ -109,7 +154,8 @@ export function loadAlignment(
 
 /**
  * Keeps the slide pair's alignment; an empty one (no points, no anchor) is
- * removed. Returns whether it was written.
+ * removed. Records of the pair under its keys in the other form are removed.
+ * Returns whether it was written.
  */
 export function saveAlignment(
     leftKey: string,
@@ -120,6 +166,7 @@ export function saveAlignment(
     if (!store) return false;
     const key = alignmentStorageKey(leftKey, rightKey);
     try {
+        removeOtherFormRecords(store, key);
         if (!alignment.pairs.length && !alignment.anchor) {
             store.removeItem(key);
             return true;
@@ -156,7 +203,11 @@ export function saveAlignment(
 /** Forgets the slide pair's alignment. */
 export function clearAlignment(leftKey: string, rightKey: string): void {
     try {
-        storage()?.removeItem(alignmentStorageKey(leftKey, rightKey));
+        const store = storage();
+        if (!store) return;
+        const key = alignmentStorageKey(leftKey, rightKey);
+        removeOtherFormRecords(store, key);
+        store.removeItem(key);
     } catch (_) {
         // storage off
     }
