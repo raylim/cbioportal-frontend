@@ -9,6 +9,8 @@ import {
     isWsiResourceId,
     isWsiTileServerConfigured,
     patientViewPathForResource,
+    forgetShownSlideKeyForm,
+    getShownSlideKeyForm,
     resourceMetadataDisplayValue,
     resourceSearchTermForQuery,
     shouldHideLegacyHeResourceTab,
@@ -139,6 +141,9 @@ describe('legacy H&E resource policy', () => {
 describe('slide ID display', () => {
     const SLIDES = ['WSI_SAMPLE', 'WSI_PATIENT'];
 
+    beforeEach(() => forgetShownSlideKeyForm());
+    afterAll(() => forgetShownSlideKeyForm());
+
     it('shows a slide table slide key as a WSI- Slide ID', () => {
         assert.equal(
             resourceMetadataDisplayValue(
@@ -209,10 +214,102 @@ describe('slide ID display', () => {
         '2024-01-15',
         '2024-1-',
         'WSI-',
-        '0acd-ab3d-2bb2-ffff',
         'abc-def',
+        'WSI-zzzz',
     ])('leaves an unrelated slide-table search %p unchanged', term => {
         assert.equal(resourceSearchTermForQuery(SLIDES, term), term);
+    });
+
+    describe('with WSI- slide keys', () => {
+        it.each([
+            ['WSI-0224-c7f9-4ba8-f4a6', 'WSI-0224-c7f9-4ba8-f4a6'],
+            [' wsi-0224-C7F9-4ba8-f4a6 ', 'WSI-0224-c7f9-4ba8-f4a6'],
+            ['WSI-0224c7f94ba8f4a6', 'WSI-0224-c7f9-4ba8-f4a6'],
+            ['0224-c7f9-4ba8-f4a6', '0224-c7f9-4ba8-f4a6'],
+            ['0224c7f94ba8f4a6', 'WSI-0224-c7f9-4ba8-f4a6'],
+            // A 12-hex Slide ID or key finds its WSI- key.
+            ['WSI-0224-c7f9-4ba8', 'WSI-0224-c7f9-4ba8'],
+            ['0224c7f94ba8', 'WSI-0224-c7f9-4ba8'],
+            ['WSI-0224', 'WSI-0224'],
+            ['wsi-0224-c7', 'WSI-0224-c7'],
+            ['c7f9-4ba8', 'c7f9-4ba8'],
+            ['AB3D', 'ab3d'],
+        ])('searches %p as %p', (term, key) => {
+            assert.equal(resourceSearchTermForQuery(SLIDES, term, 'wsi'), key);
+        });
+    });
+
+    describe('with 12-hex slide keys', () => {
+        it.each([
+            ['WSI-0224-c7f9-4ba8-f4a6', '0224c7f94ba8'],
+            ['0224-c7f9-4ba8-f4a6', '0224c7f94ba8'],
+            ['0224c7f94ba8f4a6', '0224c7f94ba8'],
+            ['WSI-0224-c7f9-4ba8', '0224c7f94ba8'],
+            ['wsi-0224-c7', '0224c7'],
+        ])('searches %p as %p', (term, key) => {
+            assert.equal(
+                resourceSearchTermForQuery(SLIDES, term, 'short'),
+                key
+            );
+        });
+    });
+
+    describe('the form of the keys a slide table shows', () => {
+        it('reads the form from a slide key it shows', () => {
+            assert.isUndefined(getShownSlideKeyForm());
+            resourceMetadataDisplayValue(
+                'WSI_SAMPLE',
+                'slide_key',
+                'WSI-0224-c7f9-4ba8-f4a6'
+            );
+            assert.equal(getShownSlideKeyForm(), 'wsi');
+            assert.equal(
+                resourceSearchTermForQuery(SLIDES, 'WSI-0224-c7f9-4ba8'),
+                'WSI-0224-c7f9-4ba8'
+            );
+            resourceMetadataDisplayValue(
+                'WSI_SAMPLE',
+                'slide_key',
+                '0224c7f94ba8'
+            );
+            assert.equal(getShownSlideKeyForm(), 'short');
+            assert.equal(
+                resourceSearchTermForQuery(SLIDES, 'WSI-0224-c7f9-4ba8-f4a6'),
+                '0224c7f94ba8'
+            );
+        });
+
+        it('ignores values that are not slide keys', () => {
+            resourceMetadataDisplayValue('WSI_SAMPLE', 'slide_key', 'slide-1');
+            resourceMetadataDisplayValue(
+                'NOTES',
+                'slide_key',
+                'WSI-0224-c7f9-4ba8-f4a6'
+            );
+            assert.isUndefined(getShownSlideKeyForm());
+        });
+
+        it('without a known form, reads a Slide ID longer than 12 hex as a WSI- key', () => {
+            assert.equal(
+                resourceSearchTermForQuery(SLIDES, 'WSI-0224-c7f9-4ba8-f4a6'),
+                'WSI-0224-c7f9-4ba8-f4a6'
+            );
+            assert.equal(
+                resourceSearchTermForQuery(SLIDES, 'WSI-0224-c7f9-4ba8'),
+                '0224c7f94ba8'
+            );
+        });
+    });
+
+    it('shows a WSI- slide key as it is', () => {
+        assert.equal(
+            resourceMetadataDisplayValue(
+                'WSI_SAMPLE',
+                'slide_key',
+                'WSI-0224-c7f9-4ba8-f4a6'
+            ),
+            'WSI-0224-c7f9-4ba8-f4a6'
+        );
     });
 
     it('leaves searches outside slide tables unchanged', () => {
