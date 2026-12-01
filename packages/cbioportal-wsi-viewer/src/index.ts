@@ -1,7 +1,11 @@
 // Light entry: types and helpers that hosts import statically. The viewer
 // itself is in the `cbioportal-wsi-viewer/viewer` entry, loaded lazily.
 export * from './wsiViewerTypes';
-export { configureWsiViewerRuntime, WsiViewerConfig } from './wsiViewerConfig';
+export {
+    configureWsiViewerRuntime,
+    WsiAnnotationsConfig,
+    WsiViewerConfig,
+} from './wsiViewerConfig';
 // Type-only: the component itself is in the viewer entry.
 export { WsiViewerProps } from './WsiViewerEntry';
 export {
@@ -12,7 +16,14 @@ export {
     WsiHashViewport,
 } from './wsiViewStateUtils';
 export { fetchWsiPatientHierarchy } from './wsiHierarchyFetchCache';
-export { formatSlideId, slideKeyFromSlideId } from './wsiSlideId';
+export {
+    findBySlideKey,
+    formatSlideId,
+    isSlideKey,
+    shortSlideKeyForm,
+    slideKeyFromSlideId,
+    slideKeysMatch,
+} from './wsiSlideId';
 export { createPromiseCache, PromiseCache } from './wsiCacheUtils';
 export * from './wsiTheme';
 export {
