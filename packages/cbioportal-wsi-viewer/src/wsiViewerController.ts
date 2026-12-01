@@ -30,6 +30,7 @@ import { fetchWsiThumbnailBlob } from './wsiThumbnailFetchCache';
 import { revokeObjectUrl } from './wsiCacheUtils';
 import { WsiViewerState } from './wsiViewerState';
 import { Sample, Slide, WsiSlideSource } from './wsiViewerTypes';
+import { slideKeysMatch } from './wsiSlideId';
 
 const WSI_SELECTION_TIMEOUT_MS = 185_000;
 const WSI_TILE_READY_TIMEOUT_MS = 185_000;
@@ -465,8 +466,8 @@ export class WsiViewerController {
             const hashState = hashUrlState.read();
             if (
                 hashState &&
-                !allSlides.some(
-                    entry => entry.slide.slide_key === hashState.slideId
+                !allSlides.some(entry =>
+                    slideKeysMatch(entry.slide.slide_key, hashState.slideId)
                 )
             ) {
                 hashUrlState.clear();
