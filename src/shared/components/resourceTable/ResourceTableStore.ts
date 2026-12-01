@@ -20,7 +20,10 @@ import {
     ResourceTableStoreOptions,
     toResourceTableRows,
 } from 'shared/lib/ResourceTableUtils';
-import { resourceSearchTermForQuery } from 'shared/lib/ResourcePolicy';
+import {
+    noteSlideTableKeyForm,
+    resourceSearchTermForQuery,
+} from 'shared/lib/ResourcePolicy';
 import {
     PatientIdentifier,
     SampleIdentifier,
@@ -331,11 +334,13 @@ export class ResourceTableStore {
             if (!query) {
                 return [];
             }
-            return fetchResourceTableData({
+            const rows = await fetchResourceTableData({
                 ...query,
                 pageNumber: this.pageNumber,
                 pageSize: this.pageSize,
             });
+            noteSlideTableKeyForm(rows);
+            return rows;
         },
         default: [],
     });
