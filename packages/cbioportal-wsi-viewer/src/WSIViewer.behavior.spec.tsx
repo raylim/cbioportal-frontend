@@ -1456,6 +1456,23 @@ describe('WSIViewer — loadHierarchy', () => {
         window.location.hash = '';
     });
 
+    it("keeps a hash naming this patient's slide by its key in the other form", async () => {
+        window.location.hash =
+            'wsi:slide=WSI-0224-c7f9-4ba8-f4a6&x=1&y=2&z=3.000000&stain=hne';
+        setFetchMock(
+            rowsFetchMock(
+                makeLoadedHierarchy([makeSlide({ slide_key: '0224c7f94ba8' })])
+            )
+        );
+
+        const inst = makeInstance('P-XYZ');
+        await loadHierarchyFor(inst);
+
+        expect(window.location.hash).toContain('x=1');
+        expect(window.location.hash).toContain('stain=hne');
+        window.location.hash = '';
+    });
+
     it('populates hierarchy and clears loading on successful response', async () => {
         // Provide a hierarchy with no servable slides to avoid triggering
         // mountOSD (which requires a real DOM container and OSD canvas).

@@ -9,8 +9,9 @@ import {
     isWsiResourceId,
     isWsiTileServerConfigured,
     patientViewPathForResource,
-    forgetShownSlideKeyForm,
-    getShownSlideKeyForm,
+    forgetSlideTableKeyForm,
+    getSlideTableKeyForm,
+    noteSlideTableKeyForm,
     resourceMetadataDisplayValue,
     resourceSearchTermForQuery,
     shouldHideLegacyHeResourceTab,
@@ -151,8 +152,8 @@ describe('legacy H&E resource policy', () => {
 describe('slide ID display', () => {
     const SLIDES = ['WSI_SAMPLE', 'WSI_PATIENT'];
 
-    beforeEach(() => forgetShownSlideKeyForm());
-    afterAll(() => forgetShownSlideKeyForm());
+    beforeEach(() => forgetSlideTableKeyForm());
+    afterAll(() => forgetSlideTableKeyForm());
 
     it('shows a slide table slide key as a WSI- Slide ID', () => {
         assert.equal(
@@ -265,14 +266,14 @@ describe('slide ID display', () => {
     });
 
     describe('the form of the keys a slide table shows', () => {
-        it('reads the form from a slide key it shows', () => {
-            assert.isUndefined(getShownSlideKeyForm());
+        it('reads the form from a slide key a table shows', () => {
+            assert.isUndefined(getSlideTableKeyForm());
             resourceMetadataDisplayValue(
                 'WSI_SAMPLE',
                 'slide_key',
                 'WSI-0224-c7f9-4ba8-f4a6'
             );
-            assert.equal(getShownSlideKeyForm(), 'wsi');
+            assert.equal(getSlideTableKeyForm(), 'wsi');
             assert.equal(
                 resourceSearchTermForQuery(SLIDES, 'WSI-0224-c7f9-4ba8'),
                 'WSI-0224-c7f9-4ba8'
@@ -282,11 +283,34 @@ describe('slide ID display', () => {
                 'slide_key',
                 '0224c7f94ba8'
             );
-            assert.equal(getShownSlideKeyForm(), 'short');
+            assert.equal(getSlideTableKeyForm(), 'short');
             assert.equal(
                 resourceSearchTermForQuery(SLIDES, 'WSI-0224-c7f9-4ba8-f4a6'),
                 '0224c7f94ba8'
             );
+        });
+
+        it('reads the form from the slide rows a table read', () => {
+            noteSlideTableKeyForm([
+                {
+                    resourceId: 'NOTES',
+                    metadata: { slide_key: '0224c7f94ba8' },
+                },
+                {
+                    resourceId: 'WSI_SAMPLE',
+                    metadata: { slide_key: 'WSI-0224-c7f9-4ba8-f4a6' },
+                },
+            ]);
+            assert.equal(getSlideTableKeyForm(), 'wsi');
+            noteSlideTableKeyForm([]);
+            assert.equal(getSlideTableKeyForm(), 'wsi');
+            noteSlideTableKeyForm([
+                {
+                    resourceId: 'WSI_PATIENT',
+                    metadata: { slide_key: '0224c7f94ba8' },
+                },
+            ]);
+            assert.equal(getSlideTableKeyForm(), 'short');
         });
 
         it('ignores values that are not slide keys', () => {
@@ -296,7 +320,7 @@ describe('slide ID display', () => {
                 'slide_key',
                 'WSI-0224-c7f9-4ba8-f4a6'
             );
-            assert.isUndefined(getShownSlideKeyForm());
+            assert.isUndefined(getSlideTableKeyForm());
         });
 
         it('without a known form, reads a Slide ID longer than 12 hex as a WSI- key', () => {
