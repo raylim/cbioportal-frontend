@@ -485,6 +485,44 @@ describe('alignment persistence', () => {
         expect(loadAlignment('a', 'b')).toBeNull();
     });
 
+    it("reads an alignment saved under the pair's keys in the other form, and moves it on save", () => {
+        const oldLeft = '0224c7f94ba8';
+        const oldRight = 'ffff0000aaaa';
+        const newLeft = 'WSI-0224-c7f9-4ba8-f4a6';
+        const newRight = 'WSI-ffff-0000-aaaa-1234';
+        saveAlignment(oldRight, oldLeft, {
+            pairs,
+            model: 'affine',
+            anchor: null,
+        });
+        expect(loadAlignment(newRight, newLeft)).toEqual({
+            pairs,
+            model: 'affine',
+            anchor: null,
+        });
+        expect(loadAlignment(newLeft, newRight)?.pairs[0]).toEqual({
+            id: 'p1',
+            left: { x: 3, y: 4 },
+            right: { x: 1, y: 2 },
+        });
+        // And the reverse: saved under WSI- keys, read with 12-hex keys.
+        saveAlignment(newRight, newLeft, {
+            pairs: pairs.slice(0, 1),
+            model: 'similarity',
+            anchor: null,
+        });
+        expect(
+            window.localStorage.getItem(alignmentStorageKey(oldLeft, oldRight))
+        ).toBeNull();
+        expect(loadAlignment(oldRight, oldLeft)?.pairs).toEqual(
+            pairs.slice(0, 1)
+        );
+        // A different WSI- slide with the same first 12 hex chars has none.
+        expect(loadAlignment('WSI-0224-c7f9-4ba8-0000', newRight)).toBeNull();
+        clearAlignment(oldLeft, oldRight);
+        expect(loadAlignment(newLeft, newRight)).toBeNull();
+    });
+
     it('ignores what it cannot read, and survives storage that throws', () => {
         window.localStorage.setItem(alignmentStorageKey('a', 'b'), '{oops');
         expect(loadAlignment('a', 'b')).toBeNull();

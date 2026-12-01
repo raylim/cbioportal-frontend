@@ -217,6 +217,19 @@ describe('Stepping through annotations and links to one', () => {
         expect(used).toHaveBeenCalledTimes(1);
     });
 
+    it("opens a linked annotation whose link names the slide's key in the other form", async () => {
+        const { controller } = await tracked();
+        const used = jest.fn();
+        // Another slide whose WSI- key has a different first 12 hex chars.
+        controller.requestAnnotation('b', 'WSI-0123-4567-89ac-cdef', used);
+        expect(controller.focusedAnnotationId).toBeNull();
+        expect(used).not.toHaveBeenCalled();
+        // The WSI- key of this 12-hex slide.
+        controller.requestAnnotation('b', 'WSI-0123-4567-89ab-cdef', used);
+        expect(controller.focusedAnnotationId).toBe('b');
+        expect(used).toHaveBeenCalledTimes(1);
+    });
+
     it('says when a linked annotation is missing, rejected or private', async () => {
         const { controller } = await tracked({ requested: 'gone' });
         expect(controller.focusedAnnotationId).toBeNull();
