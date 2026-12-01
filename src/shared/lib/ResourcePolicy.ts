@@ -160,16 +160,46 @@ const SLIDE_KEY_METADATA_KEY = 'slide_key';
  */
 export type SlideKeyForm = 'wsi' | 'short';
 
-let shownSlideKeyForm: SlideKeyForm | undefined;
+let slideTableKeyForm: SlideKeyForm | undefined;
 
-/** The form of the last slide key a slide table showed, if any. */
-export function getShownSlideKeyForm(): SlideKeyForm | undefined {
-    return shownSlideKeyForm;
+/** The form of the slide keys in the slide rows a table last read or showed, if any. */
+export function getSlideTableKeyForm(): SlideKeyForm | undefined {
+    return slideTableKeyForm;
 }
 
-/** Forgets the shown slide key form (for tests). */
-export function forgetShownSlideKeyForm() {
-    shownSlideKeyForm = undefined;
+/** Forgets the slide table key form (for tests). */
+export function forgetSlideTableKeyForm() {
+    slideTableKeyForm = undefined;
+}
+
+function noteSlideKey(resourceId: string | undefined, value: unknown) {
+    if (
+        isWsiResourceId(resourceId) &&
+        typeof value === 'string' &&
+        isSlideKey(value)
+    ) {
+        slideTableKeyForm = value.startsWith('WSI-') ? 'wsi' : 'short';
+    }
+}
+
+/**
+ * Notes the form of the slide keys in the rows a resource table read, whether or not it shows
+ * their Slide ID column; see resourceSearchTermForQuery.
+ */
+export function noteSlideTableKeyForm(
+    rows: ReadonlyArray<{
+        resourceId: string;
+        metadata?: { [key: string]: unknown } | null;
+    }>
+) {
+    const row = rows.find(
+        candidate =>
+            isWsiResourceId(candidate.resourceId) &&
+            !!candidate.metadata?.[SLIDE_KEY_METADATA_KEY]
+    );
+    if (row) {
+        noteSlideKey(row.resourceId, row.metadata?.[SLIDE_KEY_METADATA_KEY]);
+    }
 }
 
 /**
@@ -187,9 +217,7 @@ export function resourceMetadataDisplayValue(
     ) {
         return value;
     }
-    if (isSlideKey(value)) {
-        shownSlideKeyForm = value.startsWith('WSI-') ? 'wsi' : 'short';
-    }
+    noteSlideKey(resourceId, value);
     return formatSlideId(value);
 }
 
@@ -214,7 +242,7 @@ function inGroupsOfFour(hex: string): string {
  * key (1234094d6bc6); a 12-hex key is the first 12 hex chars of its WSI- key. In a slide table a
  * Slide ID, whole or partly typed in either form (WSI-1234-094d-6bc6-a1b2, WSI-1234-094d-6bc6,
  * wsi-1234-09, 1234-094d), searches for the key text it stands for in `keyForm`, the form of the
- * table's keys:
+ * table's keys (noted from the slide rows it read):
  * - 'short': its hex chars, at most the first 12;
  * - 'wsi': its hex chars in groups of four, after `WSI-` when it was typed with the prefix.
  * Without a known form, a Slide ID with more than 12 hex chars is searched as a WSI- key and any
@@ -224,7 +252,7 @@ function inGroupsOfFour(hex: string): string {
 export function resourceSearchTermForQuery(
     resourceIds: readonly string[],
     term: string,
-    keyForm: SlideKeyForm | undefined = getShownSlideKeyForm()
+    keyForm: SlideKeyForm | undefined = getSlideTableKeyForm()
 ): string {
     if (!resourceIds.some(isWsiResourceId)) {
         return term;
