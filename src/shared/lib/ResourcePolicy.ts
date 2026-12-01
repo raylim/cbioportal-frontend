@@ -1,4 +1,8 @@
-import { formatSlideId, WsiStainFilter } from 'cbioportal-wsi-viewer';
+import {
+    formatSlideId,
+    isSlideKey,
+    WsiStainFilter,
+} from 'cbioportal-wsi-viewer';
 import { getServerConfig } from 'config/config';
 import { PatientViewPageTabs } from 'pages/patientView/PatientViewPageTabIds';
 import { PathologySlideSettings } from 'pages/patientView/PatientViewUrlWrapper';
@@ -165,49 +169,104 @@ export function slideStainFilterQuery(
 /** The metadata key holding a slide row's slide key. */
 export const SLIDE_KEY_METADATA_KEY = 'slide_key';
 
-/** A metadata value as a resource table cell shows it: slide keys read as WSI- Slide IDs. */
+/**
+ * The form of the slide keys the slide tables hold: `WSI-0224-c7f9-4ba8-f4a6` ('wsi') or 12 hex
+ * chars ('short'). The backend searches the stored key text, so a Slide ID search has to be sent
+ * in the form the data has.
+ */
+export type SlideKeyForm = 'wsi' | 'short';
+
+let shownSlideKeyForm: SlideKeyForm | undefined;
+
+/** The form of the last slide key a slide table showed, if any. */
+export function getShownSlideKeyForm(): SlideKeyForm | undefined {
+    return shownSlideKeyForm;
+}
+
+/** Forgets the shown slide key form (for tests). */
+export function forgetShownSlideKeyForm() {
+    shownSlideKeyForm = undefined;
+}
+
+/**
+ * A metadata value as a resource table cell shows it: slide keys read as WSI- Slide IDs. Notes the
+ * form of each slide key it shows; see resourceSearchTermForQuery.
+ */
 export function resourceMetadataDisplayValue(
     resourceId: string | undefined,
     metadataKey: string,
     value: string
 ): string {
-    return isWsiResourceId(resourceId) && metadataKey === SLIDE_KEY_METADATA_KEY
-        ? formatSlideId(value)
-        : value;
+    if (
+        !isWsiResourceId(resourceId) ||
+        metadataKey !== SLIDE_KEY_METADATA_KEY
+    ) {
+        return value;
+    }
+    if (isSlideKey(value)) {
+        shownSlideKeyForm = value.startsWith('WSI-') ? 'wsi' : 'short';
+    }
+    return formatSlideId(value);
 }
 
 // A Slide ID being typed: WSI- and anything after it, or a first group of four hex chars
-// followed by one or two (possibly unfinished) groups, e.g. 0acd-ab or 0acd-ab3d-1.
+// followed by one to three (possibly unfinished) groups, e.g. 0acd-ab or 0acd-ab3d-1.
 const SLIDE_ID_PREFIX = /^wsi-/i;
-const PARTIAL_SLIDE_ID_GROUPS = /^[0-9a-f]{4}(?:-[0-9a-f]{0,4}){1,2}$/i;
+const PARTIAL_SLIDE_ID_GROUPS = /^[0-9a-f]{4}(?:-[0-9a-f]{0,4}){1,3}$/i;
 // Dates (2024-01, 2024-01-15) also fit the groups above; they are searched as typed.
 const DATE_LIKE = /^\d{4}-\d{1,2}(?:-\d{0,2})?$/;
 const HEX = /^[0-9a-f]+$/i;
+const SHORT_KEY_LENGTH = 12;
+const KEY_LENGTH = 16;
+
+/** Hex chars in dash-separated groups of four, as WSI- keys write them. */
+function inGroupsOfFour(hex: string): string {
+    return (hex.match(/.{1,4}/g) || []).join('-');
+}
 
 /**
  * The search the backend runs for a resource table's search box. The backend matches slide keys
- * by substring against the bare lower-case key (1234094d6bc6), so in a slide table a Slide ID,
- * whole or partly typed (WSI-1234-094d-6bc6, wsi-1234-09, 1234-094d), searches for the key
- * characters it stands for, and a bare hex term is lower-cased. Other terms, and every term
- * outside slide tables, are sent unchanged.
+ * by substring against the stored key, which is a WSI- key (WSI-1234-094d-6bc6-a1b2) or a 12-hex
+ * key (1234094d6bc6); a 12-hex key is the first 12 hex chars of its WSI- key. In a slide table a
+ * Slide ID, whole or partly typed in either form (WSI-1234-094d-6bc6-a1b2, WSI-1234-094d-6bc6,
+ * wsi-1234-09, 1234-094d), searches for the key text it stands for in `keyForm`, the form of the
+ * table's keys:
+ * - 'short': its hex chars, at most the first 12;
+ * - 'wsi': its hex chars in groups of four, after `WSI-` when it was typed with the prefix.
+ * Without a known form, a Slide ID with more than 12 hex chars is searched as a WSI- key and any
+ * other as a 12-hex key. A bare hex term is lower-cased; a whole key's worth of hex (12 or 16) is
+ * searched as a key. Other terms, and every term outside slide tables, are sent unchanged.
  */
 export function resourceSearchTermForQuery(
     resourceIds: readonly string[],
-    term: string
+    term: string,
+    keyForm: SlideKeyForm | undefined = getShownSlideKeyForm()
 ): string {
     if (!resourceIds.some(isWsiResourceId)) {
         return term;
     }
     const text = term.trim();
-    if (
-        SLIDE_ID_PREFIX.test(text) ||
-        (PARTIAL_SLIDE_ID_GROUPS.test(text) && !DATE_LIKE.test(text))
-    ) {
-        const key = text
-            .replace(SLIDE_ID_PREFIX, '')
-            .replace(/-/g, '')
-            .toLowerCase();
-        return key || term;
+    const prefixed = SLIDE_ID_PREFIX.test(text);
+    const slideIdLike =
+        prefixed ||
+        (PARTIAL_SLIDE_ID_GROUPS.test(text) && !DATE_LIKE.test(text));
+    const wholeHexKey =
+        HEX.test(text) &&
+        (text.length === SHORT_KEY_LENGTH || text.length === KEY_LENGTH);
+    if (!slideIdLike && !wholeHexKey) {
+        return HEX.test(text) ? text.toLowerCase() : term;
     }
-    return HEX.test(text) ? text.toLowerCase() : term;
+    const hex = text
+        .replace(SLIDE_ID_PREFIX, '')
+        .replace(/-/g, '')
+        .toLowerCase();
+    if (!hex || !HEX.test(hex)) {
+        return term;
+    }
+    const form = keyForm ?? (hex.length > SHORT_KEY_LENGTH ? 'wsi' : 'short');
+    if (form === 'short') {
+        return hex.slice(0, SHORT_KEY_LENGTH);
+    }
+    const grouped = inGroupsOfFour(hex.slice(0, KEY_LENGTH));
+    return prefixed || wholeHexKey ? `WSI-${grouped}` : grouped;
 }
