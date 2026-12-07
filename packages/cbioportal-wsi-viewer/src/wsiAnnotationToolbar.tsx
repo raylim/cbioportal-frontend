@@ -1,5 +1,6 @@
 import * as React from 'react';
 import { observer } from 'mobx-react';
+import { ChromePicker } from 'react-color';
 import {
     BRUSH_WIDTHS_PX,
     BRUSH_WIDTHS_UM,
@@ -1292,6 +1293,30 @@ const ColorSwatch = observer(
                                 );
                             })}
                         </div>
+                        {/* An inline picker rather than <input type="color">: the
+                            native input opens the OS color chooser as its own
+                            window, which the popover can't close. */}
+                        <div
+                            aria-label="Custom annotation color"
+                            role="group"
+                            data-testid="annotation-custom-color-picker"
+                            style={{ marginBottom: 6 }}
+                        >
+                            <ChromePicker
+                                color={newColorHex}
+                                disableAlpha
+                                styles={{
+                                    default: {
+                                        picker: {
+                                            width: '100%',
+                                            boxShadow: 'none',
+                                            border: `1px solid ${colors.border}`,
+                                        },
+                                    },
+                                }}
+                                onChange={color => setNewColorHex(color.hex)}
+                            />
+                        </div>
                         <div
                             style={{
                                 display: 'flex',
@@ -1299,19 +1324,15 @@ const ColorSwatch = observer(
                                 gap: 4,
                             }}
                         >
-                            <input
-                                aria-label="Custom annotation color"
-                                type="color"
-                                value={newColorHex}
-                                onChange={event =>
-                                    setNewColorHex(event.target.value)
-                                }
+                            <span
+                                aria-hidden="true"
                                 style={{
-                                    width: 24,
-                                    height: 20,
-                                    border: 'none',
-                                    padding: 0,
-                                    cursor: 'pointer',
+                                    flex: 'none',
+                                    width: 16,
+                                    height: 16,
+                                    borderRadius: '50%',
+                                    background: newColorHex,
+                                    border: '1px solid rgba(0,0,0,0.45)',
                                 }}
                             />
                             <input

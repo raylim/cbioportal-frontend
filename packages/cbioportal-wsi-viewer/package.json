@@ -58,6 +58,7 @@
   "dependencies": {
     "@annotorious/openseadragon": "3.8.6",
     "openseadragon": "6.0.2",
-    "polygon-clipping": "0.15.7"
+    "polygon-clipping": "0.15.7",
+    "react-color": "^2.18.1"
   }
 }

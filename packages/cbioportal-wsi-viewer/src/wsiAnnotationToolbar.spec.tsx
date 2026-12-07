@@ -2,7 +2,7 @@
  * @jest-environment jsdom
  */
 import * as React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { runInAction } from 'mobx';
 import { WsiAnnotationController } from './wsiAnnotationController';
 import {
@@ -287,10 +287,21 @@ describe('WsiAnnotationToolbar', () => {
         expect(controller.layerColor('Model').hex).toBe('#3b82f6');
         expect(popover).toBeTruthy();
 
-        // A custom color joins the palette and colors the layer.
+        // A custom color joins the palette and colors the layer. The picker is
+        // inline, so no native color input (and no OS color window) is used,
+        // and clicking inside it leaves the palette open.
         fireEvent.click(swatch);
-        fireEvent.change(screen.getByLabelText('Custom annotation color'), {
-            target: { value: '#00aa00' },
+        const picker = byTestId('annotation-custom-color-picker');
+        expect(
+            screen
+                .getByTestId('annotation-color-popover')
+                .querySelector('input[type="color"]')
+        ).toBeNull();
+        fireEvent.mouseDown(picker);
+        fireEvent.pointerDown(picker);
+        expect(screen.getByTestId('annotation-color-popover')).toBeTruthy();
+        fireEvent.change(within(picker).getByLabelText('hex'), {
+            target: { value: '00aa00' },
         });
         fireEvent.change(
             screen.getByLabelText('Custom annotation color name'),
