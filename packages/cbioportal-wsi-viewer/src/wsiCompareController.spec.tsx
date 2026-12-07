@@ -10,6 +10,7 @@ import { WsiAnnotation } from './wsiViewerTypes';
 import { WsiComparePane, WsiCompareController } from './wsiCompareController';
 import { WsiAlignPanel } from './wsiCompareView';
 import { alignmentStorageKey } from './wsiCompareStore';
+import { parseBlockAlignment } from './wsiBlockAlignment';
 import { makeSlide, makeTileMetadata } from './wsiTestFixtures';
 import {
     attachTestController,
@@ -160,6 +161,121 @@ describe('Side by side: sync, alignment and pane activity', () => {
         compare.attachViewer('right', rightViewer, OSD);
         return { compare, left, right, leftViewer, rightViewer };
     }
+
+    it('follows a precomputed block alignment, piece by piece, when the slides share a block', async () => {
+        const left = stubPane('WSI-0000-0000-0000-000a', 8000);
+        const right = stubPane('WSI-0000-0000-0000-000b', 8000);
+        act(() => {
+            left.state.selectedSlide = makeSlide({
+                slide_key: 'WSI-0000-0000-0000-000a',
+                block_key: 'block:WSI-0000-0000-0000-0001',
+            });
+            right.state.selectedSlide = makeSlide({
+                slide_key: 'WSI-0000-0000-0000-000b',
+                block_key: 'block:WSI-0000-0000-0000-0001',
+            });
+        });
+        const loader = jest.fn(() =>
+            Promise.resolve(
+                parseBlockAlignment({
+                    block_key: 'block:WSI-0000-0000-0000-0001',
+                    reference_slide_key: 'WSI-0000-0000-0000-0001',
+                    slides: {
+                        'WSI-0000-0000-0000-000a': {
+                            global: {
+                                transform: [1, 0, 0, 0, 1, 0],
+                                dice: 0.9,
+                            },
+                            pieces: [
+                                {
+                                    piece: 1,
+                                    bbox: [0, 0, 3000, 8000],
+                                    transform: [1, 0, 0, 0, 1, 0],
+                                    dice: 0.9,
+                                },
+                                {
+                                    piece: 2,
+                                    bbox: [5000, 0, 8000, 8000],
+                                    transform: [1, 0, 0, 0, 1, 0],
+                                    dice: 0.9,
+                                },
+                            ],
+                        },
+                        'WSI-0000-0000-0000-000b': {
+                            global: {
+                                transform: [1, 0, 0, 0, 1, 0],
+                                dice: 0.9,
+                            },
+                            pieces: [
+                                {
+                                    piece: 1,
+                                    bbox: [0, 0, 3000, 8000],
+                                    transform: [1, 0, 100, 0, 1, 0],
+                                    dice: 0.9,
+                                },
+                                {
+                                    piece: 2,
+                                    bbox: [5000, 0, 8000, 8000],
+                                    transform: [1, 0, -200, 0, 1, 40],
+                                    dice: 0.9,
+                                },
+                            ],
+                        },
+                    },
+                })
+            )
+        );
+        const compare = new WsiCompareController(
+            side => (side === 'left' ? left : right),
+            loader
+        );
+        compare.setOpen(true);
+        compare.refreshPair();
+        const leftViewer = fakeViewer(8000);
+        const rightViewer = fakeViewer(8000);
+        compare.attachViewer('left', leftViewer, OSD);
+        compare.attachViewer('right', rightViewer, OSD);
+        await act(async () => {
+            await flush();
+        });
+        expect(loader).toHaveBeenCalledWith('block:WSI-0000-0000-0000-0001');
+        expect(compare.syncMode).toBe('precomputed');
+        // Over piece 1 the right view is 100 px to the right; over piece 2, 200 px left and 40 down.
+        leftViewer.viewport.panTo(new Point(0.125, 0.5), true);
+        expect(rightViewer.center().x).toBeCloseTo(1100, 6);
+        expect(compare.precomputedPiece).toBe(1);
+        leftViewer.viewport.panTo(new Point(0.75, 0.5), true);
+        expect(rightViewer.center().x).toBeCloseTo(5800, 6);
+        expect(rightViewer.center().y).toBeCloseTo(4040, 6);
+        expect(compare.precomputedPiece).toBe(2);
+        // Point pairs placed by hand take over.
+        placePairs(compare, p => ({ x: p.x + 7, y: p.y }));
+        expect(compare.syncMode).toBe('aligned');
+    });
+
+    it('does not load an alignment for slides of different blocks', () => {
+        const loader = jest.fn(() => Promise.resolve(null));
+        const left = stubPane('aaaaaaaaaaaa', 4000);
+        const right = stubPane('bbbbbbbbbbbb', 4000);
+        act(() => {
+            left.state.selectedSlide = makeSlide({
+                slide_key: 'aaaaaaaaaaaa',
+                block_key: 'block:x',
+            });
+            right.state.selectedSlide = makeSlide({
+                slide_key: 'bbbbbbbbbbbb',
+                block_key: 'block:y',
+            });
+        });
+        const compare = new WsiCompareController(
+            side => (side === 'left' ? left : right),
+            loader
+        );
+        compare.setOpen(true);
+        compare.refreshPair();
+        expect(loader).not.toHaveBeenCalled();
+        expect(compare.syncMode).toBe('relative');
+    });
 
     it('makes one pane active: only it takes keys and tools', () => {
         const { compare, left, right } = setup();

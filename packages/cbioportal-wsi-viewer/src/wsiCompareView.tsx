@@ -75,6 +75,11 @@ function syncSummary(compare: WsiCompareController): string {
         }`;
     }
     if (compare.anchor) return 'Following from the anchor (µm)';
+    if (compare.syncMode === 'precomputed') {
+        return compare.precomputedPiece === null
+            ? 'Aligned automatically (whole slide)'
+            : 'Aligned automatically (tissue piece under the view)';
+    }
     return 'Following the same relative position';
 }
 

@@ -25,6 +25,7 @@ import {
     saveAlignment,
     WsiStoredAlignment,
 } from './wsiCompareStore';
+import { precomputedPairMap, WsiBlockAlignment } from './wsiBlockAlignment';
 
 export type WsiPaneSide = 'left' | 'right';
 
@@ -92,6 +93,13 @@ export class WsiCompareController {
     @observable rightRevision = 0;
     /** The slide pair the points belong to. */
     @observable.ref pairKeys: { left: string; right: string } | null = null;
+    /**
+     * The precomputed alignment of the pair's block, when both slides are
+     * serial sections of one block and the block has one.
+     */
+    @observable.ref precomputed: WsiBlockAlignment | null = null;
+    /** The reference tissue piece the views last followed by, or null. */
+    @observable precomputedPiece: number | null = null;
 
     /** The pane whose view the other follows: the last one used. */
     leader: WsiPaneSide = 'left';
@@ -116,7 +124,11 @@ export class WsiCompareController {
     };
 
     constructor(
-        private readonly pane: (side: WsiPaneSide) => WsiComparePane | null
+        private readonly pane: (side: WsiPaneSide) => WsiComparePane | null,
+        /** Loads a block's precomputed alignment (null: none). */
+        private readonly loadBlockAlignment: (
+            blockKey: string
+        ) => Promise<WsiBlockAlignment | null> = () => Promise.resolve(null)
     ) {
         makeObservable(this);
     }
@@ -193,7 +205,25 @@ export class WsiCompareController {
     }
 
     @computed get syncMode(): WsiSyncMode {
-        return this.fit ? 'aligned' : this.anchor ? 'anchor' : 'relative';
+        if (this.fit) return 'aligned';
+        if (this.anchor) return 'anchor';
+        return this.precomputedMap(null, 'left') ? 'precomputed' : 'relative';
+    }
+
+    /**
+     * The pair's precomputed left → right map, fitted on the tissue piece
+     * under `at` (a point on the `atSide` slide), or for the whole slides.
+     */
+    precomputedMap(at: WsiPoint | null, atSide: WsiPaneSide) {
+        const keys = this.pairKeys;
+        if (!this.precomputed || !keys) return null;
+        return precomputedPairMap(
+            this.precomputed,
+            keys.left,
+            keys.right,
+            at,
+            atSide
+        );
     }
 
     /** The map the right view follows the left one by. */
@@ -204,6 +234,7 @@ export class WsiCompareController {
         return leftToRightMapping(this.syncMode, {
             fit: this.fit,
             anchor: this.anchor,
+            precomputed: this.precomputedMap(null, 'left')?.transform,
             left: {
                 ...left.dimensions,
                 mpp: this.pane('left')?.state.selectedMpp,
@@ -215,16 +246,68 @@ export class WsiCompareController {
         });
     }
 
+    /**
+     * The left → right map for a view led by `side` centred on `center`: the
+     * precomputed alignment follows the tissue piece under the centre.
+     */
+    private followingMapping(
+        side: WsiPaneSide,
+        center: WsiPoint | null
+    ): WsiSyncMapping | null {
+        if (this.syncMode !== 'precomputed' || !center) return this.mapping;
+        const map = this.precomputedMap(center, side);
+        if (!map) return this.mapping;
+        if (map.piece !== this.precomputedPiece) {
+            this.setPrecomputedPiece(map.piece);
+        }
+        return leftToRightMapping('precomputed', {
+            precomputed: map.transform,
+            left: { width: 0, height: 0 },
+            right: { width: 0, height: 0 },
+        });
+    }
+
+    @action
+    private setPrecomputedPiece(piece: number | null) {
+        this.precomputedPiece = piece;
+    }
+
+    @action
+    private setPrecomputed(alignment: WsiBlockAlignment | null) {
+        this.precomputed = alignment;
+        this.precomputedPiece = null;
+        if (alignment && this.syncMode === 'precomputed') {
+            this.syncFrom(this.leader, false);
+        }
+    }
+
+    /** Loads the precomputed alignment when both slides share a block. */
+    private loadPrecomputed(left: string | null, right: string | null) {
+        this.precomputed = null;
+        this.precomputedPiece = null;
+        if (!left || !right) return;
+        const leftBlock = this.pane('left')?.state.selectedSlide?.block_key;
+        const rightBlock = this.pane('right')?.state.selectedSlide?.block_key;
+        if (!leftBlock || leftBlock !== rightBlock) return;
+        this.loadBlockAlignment(leftBlock).then(alignment => {
+            const keys = this.pairKeys;
+            if (keys && keys.left === left && keys.right === right) {
+                this.setPrecomputed(alignment);
+            }
+        });
+    }
+
     /** Moves the other pane's view to follow `side`'s. */
     syncFrom(side: WsiPaneSide, immediately: boolean): boolean {
         if (!this.open || !this.locked || this.applying) return false;
         const from = this.viewers[side];
         const to = this.viewers[otherSide(side)];
-        const leftToRight = this.mapping;
-        if (!from || !to || !leftToRight) return false;
+        if (!from || !to) return false;
+        const pose = readViewPose(from.viewer);
+        const leftToRight = this.followingMapping(side, pose?.center || null);
+        if (!leftToRight) return false;
         const mapping =
             side === 'left' ? leftToRight : invertMapping(leftToRight);
-        const pose = readViewPose(from.viewer);
         if (!mapping || !pose) return false;
         this.applying = true;
         try {
@@ -405,6 +488,7 @@ export class WsiCompareController {
             return;
         }
         this.pairKeys = left && right ? { left, right } : null;
+        this.loadPrecomputed(left, right);
         const stored = left && right ? loadAlignment(left, right) : null;
         this.pairs = stored?.pairs || [];
         this.model = stored?.model || 'similarity';

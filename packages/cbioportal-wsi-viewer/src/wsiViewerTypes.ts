@@ -18,6 +18,8 @@ export interface Slide {
     sample_id?: string | null;
     match_level?: MatchLevel;
     specimen_key?: string;
+    /** De-identified block key (`block:<slide key>`); serial sections share it. */
+    block_key?: string;
     /** Resource the slide's row belongs to: `WSI_SAMPLE` or `WSI_PATIENT`. */
     resource_id?: string;
     /** The slide's key on the tile server (`metadata.serving.key`); present

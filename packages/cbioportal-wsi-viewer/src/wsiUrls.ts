@@ -55,6 +55,25 @@ function tileServerRequestUrl(
     return `${normalizeWsiTileServerBase(tileServerBase)}${path}?${query}`;
 }
 
+/**
+ * A block's precomputed serial-section alignments:
+ * `{tileServerBase}/alignments/{block}.json?studyId=…`, where `{block}` is the
+ * block key without its `block:` prefix.
+ */
+export function buildWsiBlockAlignmentUrl(
+    tileServerBase: string,
+    studyId: string,
+    blockKey: string
+): string {
+    return tileServerRequestUrl(
+        tileServerBase,
+        `alignments/${encodeURIComponent(
+            blockKey.replace(/^block:/, '')
+        )}.json`,
+        encodeQuery([['studyId', studyId]])
+    );
+}
+
 /** One tile's URL: `{tileServerBase}/tiles/zxy/{z}/{x}/{y}?{slide query}`. */
 export function buildWsiTileUrl(
     tileServerBase: string,

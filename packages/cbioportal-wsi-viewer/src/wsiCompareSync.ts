@@ -24,10 +24,12 @@ export interface WsiViewPose {
  * - `aligned`: through the fitted alignment of the point pairs;
  * - `anchor`: the same distance in µm from an anchor point set on each
  *   slide (pixels when a slide has no scale), no rotation;
+ * - `precomputed`: through the block's precomputed alignment of serial
+ *   sections, fitted per tissue piece around the leading view's centre;
  * - `relative`: the same place relative to each image's size, and the same
  *   share of the image width on screen.
  */
-export type WsiSyncMode = 'aligned' | 'anchor' | 'relative';
+export type WsiSyncMode = 'aligned' | 'anchor' | 'precomputed' | 'relative';
 
 /** A view-following map from one slide's pixels to the other's. */
 export interface WsiSyncMapping {
@@ -58,6 +60,7 @@ export function leftToRightMapping(
     context: {
         fit?: WsiAlignmentFit | null;
         anchor?: { left: WsiPoint; right: WsiPoint } | null;
+        precomputed?: WsiAffine | null;
         left: WsiSyncSlide;
         right: WsiSyncSlide;
     }
@@ -65,6 +68,9 @@ export function leftToRightMapping(
     const { left, right } = context;
     if (mode === 'aligned') {
         return context.fit ? mappingOf(context.fit.transform) : null;
+    }
+    if (mode === 'precomputed') {
+        return context.precomputed ? mappingOf(context.precomputed) : null;
     }
     if (mode === 'anchor') {
         const anchor = context.anchor;

@@ -89,6 +89,7 @@ import {
     WsiCompareController,
     WsiPaneSide,
 } from './wsiCompareController';
+import { loadWsiBlockAlignment } from './wsiBlockAlignment';
 import {
     WsiAlignMarkers,
     WsiAlignPanel,
@@ -260,8 +261,14 @@ export default class WSIViewer extends React.Component<WsiViewerProps, {}> {
     private readonly primaryPane: WsiViewerPane;
     /** Side by side: the second slide's viewer while Compare is open. */
     @observable.ref private comparePane: WsiViewerPane | null = null;
-    private readonly compare = new WsiCompareController(side =>
-        side === 'left' ? this.primaryPane : this.comparePane
+    private readonly compare = new WsiCompareController(
+        side => (side === 'left' ? this.primaryPane : this.comparePane),
+        blockKey =>
+            loadWsiBlockAlignment(
+                this.tileServerBase,
+                this.props.studyId,
+                blockKey
+            )
     );
     private readonly compareRowRef = React.createRef<HTMLDivElement>();
     private comparePairReaction: IReactionDisposer | null = null;
