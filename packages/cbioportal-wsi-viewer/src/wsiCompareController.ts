@@ -25,7 +25,11 @@ import {
     saveAlignment,
     WsiStoredAlignment,
 } from './wsiCompareStore';
-import { precomputedPairMap, WsiBlockAlignment } from './wsiBlockAlignment';
+import {
+    groupHasSlide,
+    precomputedPairMap,
+    WsiBlockAlignment,
+} from './wsiBlockAlignment';
 
 export type WsiPaneSide = 'left' | 'right';
 
@@ -94,8 +98,8 @@ export class WsiCompareController {
     /** The slide pair the points belong to. */
     @observable.ref pairKeys: { left: string; right: string } | null = null;
     /**
-     * The precomputed alignment of the pair's block, when both slides are
-     * serial sections of one block and the block has one.
+     * The precomputed alignment group holding both slides, when they are
+     * sections of the same tissue in one sample.
      */
     @observable.ref precomputed: WsiBlockAlignment | null = null;
     /** The reference tissue piece the views last followed by, or null. */
@@ -125,10 +129,10 @@ export class WsiCompareController {
 
     constructor(
         private readonly pane: (side: WsiPaneSide) => WsiComparePane | null,
-        /** Loads a block's precomputed alignment (null: none). */
-        private readonly loadBlockAlignment: (
-            blockKey: string
-        ) => Promise<WsiBlockAlignment | null> = () => Promise.resolve(null)
+        /** Loads a sample's precomputed alignment groups. */
+        private readonly loadSampleAlignments: (
+            sampleId: string
+        ) => Promise<WsiBlockAlignment[]> = () => Promise.resolve([])
     ) {
         makeObservable(this);
     }
@@ -281,19 +285,28 @@ export class WsiCompareController {
         }
     }
 
-    /** Loads the precomputed alignment when both slides share a block. */
+    /**
+     * Loads the sample's alignment groups when both slides are of one sample,
+     * and keeps the first group (a block's before a cross-block one) that
+     * has both.
+     */
     private loadPrecomputed(left: string | null, right: string | null) {
         this.precomputed = null;
         this.precomputedPiece = null;
         if (!left || !right) return;
-        const leftBlock = this.pane('left')?.state.selectedSlide?.block_key;
-        const rightBlock = this.pane('right')?.state.selectedSlide?.block_key;
-        if (!leftBlock || leftBlock !== rightBlock) return;
-        this.loadBlockAlignment(leftBlock).then(alignment => {
+        const leftSample = this.pane('left')?.state.selectedSlide?.sample_id;
+        const rightSample = this.pane('right')?.state.selectedSlide?.sample_id;
+        if (!leftSample || leftSample !== rightSample) return;
+        this.loadSampleAlignments(leftSample).then(groups => {
             const keys = this.pairKeys;
-            if (keys && keys.left === left && keys.right === right) {
-                this.setPrecomputed(alignment);
-            }
+            if (!keys || keys.left !== left || keys.right !== right) return;
+            this.setPrecomputed(
+                groups.find(
+                    group =>
+                        groupHasSlide(group, left) &&
+                        groupHasSlide(group, right)
+                ) || null
+            );
         });
     }
 

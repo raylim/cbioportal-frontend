@@ -76,9 +76,13 @@ function syncSummary(compare: WsiCompareController): string {
     }
     if (compare.anchor) return 'Following from the anchor (µm)';
     if (compare.syncMode === 'precomputed') {
+        const across =
+            compare.precomputed?.kind === 'tissue'
+                ? ', matched tissue across blocks'
+                : '';
         return compare.precomputedPiece === null
-            ? 'Aligned automatically (whole slide)'
-            : 'Aligned automatically (tissue piece under the view)';
+            ? `Aligned automatically (whole slide${across})`
+            : `Aligned automatically (tissue piece under the view${across})`;
     }
     return 'Following the same relative position';
 }

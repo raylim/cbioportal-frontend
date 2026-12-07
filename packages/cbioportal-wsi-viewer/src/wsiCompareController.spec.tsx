@@ -10,7 +10,7 @@ import { WsiAnnotation } from './wsiViewerTypes';
 import { WsiComparePane, WsiCompareController } from './wsiCompareController';
 import { WsiAlignPanel } from './wsiCompareView';
 import { alignmentStorageKey } from './wsiCompareStore';
-import { parseBlockAlignment } from './wsiBlockAlignment';
+import { parseSampleAlignments } from './wsiBlockAlignment';
 import { makeSlide, makeTileMetadata } from './wsiTestFixtures';
 import {
     attachTestController,
@@ -162,68 +162,70 @@ describe('Side by side: sync, alignment and pane activity', () => {
         return { compare, left, right, leftViewer, rightViewer };
     }
 
-    it('follows a precomputed block alignment, piece by piece, when the slides share a block', async () => {
+    /** Two panes of one sample, their slides in the given blocks. */
+    function samplePanes(blocks: [string, string] = ['block:x', 'block:x']) {
         const left = stubPane('WSI-0000-0000-0000-000a', 8000);
         const right = stubPane('WSI-0000-0000-0000-000b', 8000);
         act(() => {
             left.state.selectedSlide = makeSlide({
                 slide_key: 'WSI-0000-0000-0000-000a',
-                block_key: 'block:WSI-0000-0000-0000-0001',
+                sample_id: 'S-1',
+                block_key: blocks[0],
             });
             right.state.selectedSlide = makeSlide({
                 slide_key: 'WSI-0000-0000-0000-000b',
-                block_key: 'block:WSI-0000-0000-0000-0001',
+                sample_id: 'S-1',
+                block_key: blocks[1],
             });
         });
-        const loader = jest.fn(() =>
-            Promise.resolve(
-                parseBlockAlignment({
-                    block_key: 'block:WSI-0000-0000-0000-0001',
-                    reference_slide_key: 'WSI-0000-0000-0000-0001',
-                    slides: {
-                        'WSI-0000-0000-0000-000a': {
-                            global: {
-                                transform: [1, 0, 0, 0, 1, 0],
-                                dice: 0.9,
-                            },
-                            pieces: [
-                                {
-                                    piece: 1,
-                                    bbox: [0, 0, 3000, 8000],
-                                    transform: [1, 0, 0, 0, 1, 0],
-                                    dice: 0.9,
-                                },
-                                {
-                                    piece: 2,
-                                    bbox: [5000, 0, 8000, 8000],
-                                    transform: [1, 0, 0, 0, 1, 0],
-                                    dice: 0.9,
-                                },
-                            ],
-                        },
-                        'WSI-0000-0000-0000-000b': {
-                            global: {
-                                transform: [1, 0, 0, 0, 1, 0],
-                                dice: 0.9,
-                            },
-                            pieces: [
-                                {
-                                    piece: 1,
-                                    bbox: [0, 0, 3000, 8000],
-                                    transform: [1, 0, 100, 0, 1, 0],
-                                    dice: 0.9,
-                                },
-                                {
-                                    piece: 2,
-                                    bbox: [5000, 0, 8000, 8000],
-                                    transform: [1, 0, -200, 0, 1, 40],
-                                    dice: 0.9,
-                                },
-                            ],
-                        },
+        return { left, right };
+    }
+
+    const twoPieceGroup = (kind: string) => ({
+        kind,
+        reference_slide_key: 'WSI-0000-0000-0000-0001',
+        slides: {
+            'WSI-0000-0000-0000-000a': {
+                global: { transform: [1, 0, 0, 0, 1, 0], dice: 0.9 },
+                pieces: [
+                    {
+                        piece: 1,
+                        bbox: [0, 0, 3000, 8000],
+                        transform: [1, 0, 0, 0, 1, 0],
+                        dice: 0.9,
                     },
-                })
-            )
+                    {
+                        piece: 2,
+                        bbox: [5000, 0, 8000, 8000],
+                        transform: [1, 0, 0, 0, 1, 0],
+                        dice: 0.9,
+                    },
+                ],
+            },
+            'WSI-0000-0000-0000-000b': {
+                global: { transform: [1, 0, 0, 0, 1, 0], dice: 0.9 },
+                pieces: [
+                    {
+                        piece: 1,
+                        bbox: [0, 0, 3000, 8000],
+                        transform: [1, 0, 100, 0, 1, 0],
+                        dice: 0.9,
+                    },
+                    {
+                        piece: 2,
+                        bbox: [5000, 0, 8000, 8000],
+                        transform: [1, 0, -200, 0, 1, 40],
+                        dice: 0.9,
+                    },
+                ],
+            },
+        },
+    });
+
+    async function openWith(groups: any[], blocks?: [string, string]) {
+        const { left, right } = samplePanes(blocks);
+        const loader = jest.fn(() =>
+            Promise.resolve(parseSampleAlignments({ groups }))
         );
         const compare = new WsiCompareController(
             side => (side === 'left' ? left : right),
@@ -238,7 +240,14 @@ describe('Side by side: sync, alignment and pane activity', () => {
         await act(async () => {
             await flush();
         });
-        expect(loader).toHaveBeenCalledWith('block:WSI-0000-0000-0000-0001');
+        return { compare, loader, leftViewer, rightViewer };
+    }
+
+    it('follows the precomputed alignment of the sample, piece by piece, when both slides are in a group', async () => {
+        const { compare, loader, leftViewer, rightViewer } = await openWith([
+            twoPieceGroup('block'),
+        ]);
+        expect(loader).toHaveBeenCalledWith('S-1');
         expect(compare.syncMode).toBe('precomputed');
         // Over piece 1 the right view is 100 px to the right; over piece 2, 200 px left and 40 down.
         leftViewer.viewport.panTo(new Point(0.125, 0.5), true);
@@ -253,18 +262,41 @@ describe('Side by side: sync, alignment and pane activity', () => {
         expect(compare.syncMode).toBe('aligned');
     });
 
-    it('does not load an alignment for slides of different blocks', () => {
-        const loader = jest.fn(() => Promise.resolve(null));
+    it('aligns slides of different blocks through a tissue group, and prefers the first group with both', async () => {
+        const tissue = await openWith(
+            [
+                {
+                    ...twoPieceGroup('block'),
+                    slides: {
+                        'WSI-0000-0000-0000-000a': twoPieceGroup('block')
+                            .slides['WSI-0000-0000-0000-000a'],
+                    },
+                },
+                twoPieceGroup('tissue'),
+            ],
+            ['block:x', 'block:y']
+        );
+        expect(tissue.compare.syncMode).toBe('precomputed');
+        expect(tissue.compare.precomputed?.kind).toBe('tissue');
+        const both = await openWith([
+            twoPieceGroup('block'),
+            twoPieceGroup('tissue'),
+        ]);
+        expect(both.compare.precomputed?.kind).toBe('block');
+    });
+
+    it('does not load alignments for slides of different samples', () => {
+        const loader = jest.fn(() => Promise.resolve([]));
         const left = stubPane('aaaaaaaaaaaa', 4000);
         const right = stubPane('bbbbbbbbbbbb', 4000);
         act(() => {
             left.state.selectedSlide = makeSlide({
                 slide_key: 'aaaaaaaaaaaa',
-                block_key: 'block:x',
+                sample_id: 'S-1',
             });
             right.state.selectedSlide = makeSlide({
                 slide_key: 'bbbbbbbbbbbb',
-                block_key: 'block:y',
+                sample_id: 'S-2',
             });
         });
         const compare = new WsiCompareController(

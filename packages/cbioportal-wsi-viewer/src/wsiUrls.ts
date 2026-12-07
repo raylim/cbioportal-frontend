@@ -56,20 +56,17 @@ function tileServerRequestUrl(
 }
 
 /**
- * A block's precomputed serial-section alignments:
- * `{tileServerBase}/alignments/{block}.json?studyId=…`, where `{block}` is the
- * block key without its `block:` prefix.
+ * A sample's precomputed alignments of its sections:
+ * `{tileServerBase}/alignments/sample/{sample}.json?studyId=…`.
  */
-export function buildWsiBlockAlignmentUrl(
+export function buildWsiSampleAlignmentUrl(
     tileServerBase: string,
     studyId: string,
-    blockKey: string
+    sampleId: string
 ): string {
     return tileServerRequestUrl(
         tileServerBase,
-        `alignments/${encodeURIComponent(
-            blockKey.replace(/^block:/, '')
-        )}.json`,
+        `alignments/sample/${encodeURIComponent(sampleId)}.json`,
         encodeQuery([['studyId', studyId]])
     );
 }

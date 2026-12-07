@@ -6,15 +6,18 @@ import {
     invertAffine,
     WsiAffine,
 } from './wsiCompareTransform';
-import { buildWsiBlockAlignmentUrl } from './wsiUrls';
+import { buildWsiSampleAlignmentUrl } from './wsiUrls';
 import { getWsiViewerRuntime } from './wsiViewerConfig';
 
 /**
- * Precomputed alignments of a block's serial sections, as the tile server's
- * `alignments/{block}.json` serves them: each slide's map from the block's
- * reference slide, for the whole slide and per tissue piece of the
- * reference. Transforms are 2×3 row-major (`[a, b, tx, c, d, ty]`) on
- * level-0 pixels, reference → slide.
+ * Precomputed alignments of a sample's sections, as the tile server's
+ * `alignments/sample/{sample}.json` serves them: groups of slides cut from
+ * the same tissue, each with every slide's map from the group's reference
+ * slide, for the whole slide and per tissue piece of the reference.
+ * A `block` group holds serial sections of one block; a `tissue` group
+ * joins slides of different blocks or parts whose tissue was matched by
+ * outline and image content. Transforms are 2×3 row-major
+ * (`[a, b, tx, c, d, ty]`) on level-0 pixels, reference → slide.
  */
 export interface WsiBlockAlignmentPiece {
     piece: number;
@@ -30,8 +33,11 @@ export interface WsiBlockAlignmentSlide {
     pieces: WsiBlockAlignmentPiece[];
 }
 
+export type WsiAlignmentGroupKind = 'block' | 'tissue';
+
+/** One group of slides cut from the same tissue. */
 export interface WsiBlockAlignment {
-    blockKey: string;
+    kind: WsiAlignmentGroupKind;
     referenceSlideKey: string;
     method: string;
     slides: Record<string, WsiBlockAlignmentSlide>;
@@ -39,7 +45,11 @@ export interface WsiBlockAlignment {
 
 /** Pieces fitted with less tissue overlap than this are not used. */
 export const MIN_PIECE_DICE = 0.7;
-/** A whole-slide fit with less overlap than this is not used. */
+/**
+ * A slide is used when its whole-slide fit overlaps at least this much, or
+ * one of its pieces fits well (a slide covering only part of the other's
+ * tissue has a low whole-slide overlap).
+ */
 export const MIN_GLOBAL_DICE = 0.5;
 
 function affineOf(values: unknown): WsiAffine | null {
@@ -49,7 +59,7 @@ function affineOf(values: unknown): WsiAffine | null {
     return Object.values(t).every(Number.isFinite) ? t : null;
 }
 
-/** Reads the served JSON; null when it is not a block alignment. */
+/** Reads one served group; null when it is not one. */
 export function parseBlockAlignment(json: any): WsiBlockAlignment | null {
     if (!json || typeof json !== 'object' || !json.slides) return null;
     const slides: Record<string, WsiBlockAlignmentSlide> = {};
@@ -76,35 +86,48 @@ export function parseBlockAlignment(json: any): WsiBlockAlignment | null {
         };
     }
     return {
-        blockKey: String(json.block_key || ''),
+        kind: json.kind === 'tissue' ? 'tissue' : 'block',
         referenceSlideKey: String(json.reference_slide_key || ''),
         method: String(json.method || ''),
         slides,
     };
 }
 
-const cache = new Map<string, Promise<WsiBlockAlignment | null>>();
+/** The served sample file's groups, in the order served (blocks first). */
+export function parseSampleAlignments(json: any): WsiBlockAlignment[] {
+    const groups: unknown[] = Array.isArray(json?.groups) ? json.groups : [];
+    return groups
+        .map(parseBlockAlignment)
+        .filter((group): group is WsiBlockAlignment => !!group);
+}
+
+/** Whether the group has the slide: as its reference or as a mapped slide. */
+export function groupHasSlide(group: WsiBlockAlignment, slideKey: string) {
+    return group.referenceSlideKey === slideKey || !!group.slides[slideKey];
+}
+
+const cache = new Map<string, Promise<WsiBlockAlignment[]>>();
 
 /**
- * The block's alignments (cached per study and block); null when the block
- * has none (404) or they cannot be read.
+ * The sample's alignment groups (cached per study and sample); none when the
+ * sample has no file (404) or it cannot be read.
  */
-export function loadWsiBlockAlignment(
+export function loadWsiSampleAlignments(
     tileServerBase: string,
     studyId: string,
-    blockKey: string
-): Promise<WsiBlockAlignment | null> {
-    const cacheKey = `${studyId}\n${blockKey}`;
+    sampleId: string
+): Promise<WsiBlockAlignment[]> {
+    const cacheKey = `${studyId}\n${sampleId}`;
     let pending = cache.get(cacheKey);
     if (!pending) {
         const { fetchImpl } = getWsiViewerRuntime();
         pending = fetchImpl(
-            buildWsiBlockAlignmentUrl(tileServerBase, studyId, blockKey),
+            buildWsiSampleAlignmentUrl(tileServerBase, studyId, sampleId),
             { credentials: 'include' }
         )
             .then(response => (response.ok ? response.json() : null))
-            .then(parseBlockAlignment)
-            .catch(() => null);
+            .then(parseSampleAlignments)
+            .catch(() => []);
         cache.set(cacheKey, pending);
     }
     return pending;
@@ -124,7 +147,11 @@ function slideMaps(
         return { global: { transform: IDENTITY_AFFINE, dice: 1 }, pieces: [] };
     }
     const slide = alignment.slides[slideKey];
-    return slide && slide.global.dice >= MIN_GLOBAL_DICE ? slide : null;
+    if (!slide) return null;
+    const usable =
+        slide.global.dice >= MIN_GLOBAL_DICE ||
+        slide.pieces.some(piece => piece.dice >= MIN_PIECE_DICE);
+    return usable ? slide : null;
 }
 
 function inBox(p: WsiPoint, bbox: WsiBlockAlignmentPiece['bbox'], pad: number) {

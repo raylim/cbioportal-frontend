@@ -1,13 +1,15 @@
 import {
+    groupHasSlide,
     MIN_PIECE_DICE,
     parseBlockAlignment,
+    parseSampleAlignments,
     precomputedPairMap,
 } from './wsiBlockAlignment';
 import { applyAffine } from './wsiCompareTransform';
 
 /** Reference R; slide A = R shifted (+100, +50); slide B: its two pieces moved separately. */
 const served = {
-    block_key: 'block:WSI-0000-0000-0000-0001',
+    kind: 'tissue',
     reference_slide_key: 'WSI-0000-0000-0000-0001',
     method: 'reef-hoptimus1-coords-v1',
     slides: {
@@ -68,7 +70,30 @@ describe('precomputed block alignments', () => {
             ty: 50,
         });
         expect(alignment.slides[B].pieces).toHaveLength(2);
+        expect(alignment.kind).toBe('tissue');
         expect(parseBlockAlignment({})).toBeNull();
+        expect(parseSampleAlignments({ groups: [served, {}] })).toHaveLength(1);
+        expect(parseSampleAlignments(null)).toEqual([]);
+        expect(groupHasSlide(alignment, R)).toBe(true);
+        expect(groupHasSlide(alignment, A)).toBe(true);
+        expect(groupHasSlide(alignment, 'WSI-0000-0000-0000-0999')).toBe(false);
+    });
+
+    it('uses a slide with a low whole-slide overlap when one of its pieces fits well', () => {
+        const partial = parseBlockAlignment({
+            ...served,
+            slides: {
+                ...served.slides,
+                [B]: {
+                    ...served.slides[B],
+                    global: { ...served.slides[B].global, dice: 0.3 },
+                },
+            },
+        })!;
+        expect(
+            precomputedPairMap(partial, A, B, { x: 5600, y: 550 }, 'left')!
+                .piece
+        ).toBe(2);
     });
 
     it('maps one slide onto another through the reference, for the whole slides', () => {
