@@ -51,7 +51,7 @@ describe('WsiMetaSidebar clinical section', () => {
 describe('WsiMetaSidebar collapsible sections', () => {
     beforeEach(() => window.localStorage.clear());
 
-    function sidebar(annotating = false) {
+    function sidebar(annotating = false, annotationPanelFills = true) {
         return (
             <WsiMetaSidebar
                 width={300}
@@ -64,6 +64,7 @@ describe('WsiMetaSidebar collapsible sections', () => {
                 annotationPanel={<span>annotation list</span>}
                 slideNotesPanel={<span>notes</span>}
                 annotating={annotating}
+                annotationPanelFills={annotationPanelFills}
             />
         );
     }
@@ -177,6 +178,18 @@ describe('WsiMetaSidebar collapsible sections', () => {
         act(() => renderer.update(sidebar(false)));
         expect(order(renderer)[0]).toBe('imageProperties');
         expect(isHidden(renderer, 'clinical')).toBe(false);
+    });
+
+    it('keeps an empty Annotations section at its natural height while annotating', () => {
+        const renderer = TestRenderer.create(sidebar(true, false));
+        const annotations = renderer.root.findByProps({
+            'data-testid': 'wsi-sidebar-section-annotations',
+        });
+        // Still first, but no flex fill or minimum height: no empty box.
+        expect(order(renderer)[0]).toBe('annotations');
+        expect(annotations.props['data-fill']).toBeUndefined();
+        expect(annotations.props.style.flex).toBeUndefined();
+        expect(annotations.props.style.minHeight).toBeUndefined();
     });
 
     it('restores the stored collapsed state', () => {

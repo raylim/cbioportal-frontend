@@ -1559,6 +1559,11 @@ export default class WSIViewer extends React.Component<WsiViewerProps, {}> {
         const { stainFilter, matchFilter } = this;
         const sidePane = this.activePane;
         const sideAnnotations = sidePane.annotations;
+        // While annotating, the Annotations section fills the sidebar only
+        // when it has rows to list; empty, it keeps its natural height.
+        const annotationsFill =
+            sideAnnotations.annotateOn &&
+            sideAnnotations.listedAnnotations.length > 0;
         // Only offered when it changes the list: a filter is set, or a link
         // scope it would release hides some of the patient's slides.
         const showClearFilters =
@@ -1704,10 +1709,11 @@ export default class WSIViewer extends React.Component<WsiViewerProps, {}> {
                                     <WsiAnnotationPanel
                                         key={sidePane.side}
                                         controller={sideAnnotations}
-                                        fill={sideAnnotations.annotateOn}
+                                        fill={annotationsFill}
                                     />
                                 ) : null
                             }
+                            annotationPanelFills={annotationsFill}
                             annotationPanelTitle={
                                 'Annotations (' +
                                 sideAnnotations.visibleAnnotationCount +

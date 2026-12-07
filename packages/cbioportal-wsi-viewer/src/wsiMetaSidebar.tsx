@@ -333,6 +333,7 @@ function WsiMetaSidebarComponent({
     annotationLayersPanel,
     annotationPanel,
     annotationPanelTitle,
+    annotationPanelFills = true,
     slideNotesPanel,
     slideNotesTitle,
     clinicalRows,
@@ -347,6 +348,12 @@ function WsiMetaSidebarComponent({
     annotationLayersPanel?: React.ReactNode;
     annotationPanel?: React.ReactNode;
     annotationPanelTitle?: string;
+    /**
+     * While annotating, the Annotations section fills the sidebar's height
+     * only when this is set: with nothing to list it keeps its natural
+     * height rather than an empty box.
+     */
+    annotationPanelFills?: boolean;
     /** The open slide's notes and tags; unset hides the section. */
     slideNotesPanel?: React.ReactNode;
     slideNotesTitle?: string;
@@ -405,7 +412,7 @@ function WsiMetaSidebarComponent({
         <SbSection
             id="annotations"
             title={annotationPanelTitle || 'Annotations'}
-            fill={annotationsFirst}
+            fill={annotationsFirst && annotationPanelFills}
         >
             {annotationPanel}
         </SbSection>
