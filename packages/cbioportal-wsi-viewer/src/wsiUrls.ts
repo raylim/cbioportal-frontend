@@ -56,17 +56,17 @@ function tileServerRequestUrl(
 }
 
 /**
- * A sample's precomputed alignments of its sections:
- * `{tileServerBase}/alignments/sample/{sample}.json?studyId=…`.
+ * A patient's precomputed alignments of their slides' sections:
+ * `{tileServerBase}/alignments/patient/{patient}.json?studyId=…`.
  */
-export function buildWsiSampleAlignmentUrl(
+export function buildWsiPatientAlignmentUrl(
     tileServerBase: string,
     studyId: string,
-    sampleId: string
+    patientId: string
 ): string {
     return tileServerRequestUrl(
         tileServerBase,
-        `alignments/sample/${encodeURIComponent(sampleId)}.json`,
+        `alignments/patient/${encodeURIComponent(patientId)}.json`,
         encodeQuery([['studyId', studyId]])
     );
 }

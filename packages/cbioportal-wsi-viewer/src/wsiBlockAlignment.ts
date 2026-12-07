@@ -6,12 +6,12 @@ import {
     invertAffine,
     WsiAffine,
 } from './wsiCompareTransform';
-import { buildWsiSampleAlignmentUrl } from './wsiUrls';
+import { buildWsiPatientAlignmentUrl } from './wsiUrls';
 import { getWsiViewerRuntime } from './wsiViewerConfig';
 
 /**
- * Precomputed alignments of a sample's sections, as the tile server's
- * `alignments/sample/{sample}.json` serves them: groups of slides cut from
+ * Precomputed alignments of a patient's sections, as the tile server's
+ * `alignments/patient/{patient}.json` serves them: groups of slides cut from
  * the same tissue, each with every slide's map from the group's reference
  * slide, for the whole slide and per tissue piece of the reference.
  * A `block` group holds serial sections of one block; a `tissue` group
@@ -93,8 +93,8 @@ export function parseBlockAlignment(json: any): WsiBlockAlignment | null {
     };
 }
 
-/** The served sample file's groups, in the order served (blocks first). */
-export function parseSampleAlignments(json: any): WsiBlockAlignment[] {
+/** The served patient file's groups, in the order served (blocks first). */
+export function parseAlignmentGroups(json: any): WsiBlockAlignment[] {
     const groups: unknown[] = Array.isArray(json?.groups) ? json.groups : [];
     return groups
         .map(parseBlockAlignment)
@@ -109,24 +109,24 @@ export function groupHasSlide(group: WsiBlockAlignment, slideKey: string) {
 const cache = new Map<string, Promise<WsiBlockAlignment[]>>();
 
 /**
- * The sample's alignment groups (cached per study and sample); none when the
- * sample has no file (404) or it cannot be read.
+ * The patient's alignment groups (cached per study and patient); none when
+ * the patient has no file (404) or it cannot be read.
  */
-export function loadWsiSampleAlignments(
+export function loadWsiPatientAlignments(
     tileServerBase: string,
     studyId: string,
-    sampleId: string
+    patientId: string
 ): Promise<WsiBlockAlignment[]> {
-    const cacheKey = `${studyId}\n${sampleId}`;
+    const cacheKey = `${studyId}\n${patientId}`;
     let pending = cache.get(cacheKey);
     if (!pending) {
         const { fetchImpl } = getWsiViewerRuntime();
         pending = fetchImpl(
-            buildWsiSampleAlignmentUrl(tileServerBase, studyId, sampleId),
+            buildWsiPatientAlignmentUrl(tileServerBase, studyId, patientId),
             { credentials: 'include' }
         )
             .then(response => (response.ok ? response.json() : null))
-            .then(parseSampleAlignments)
+            .then(parseAlignmentGroups)
             .catch(() => []);
         cache.set(cacheKey, pending);
     }

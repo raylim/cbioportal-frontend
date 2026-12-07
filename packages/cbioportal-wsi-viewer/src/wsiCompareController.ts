@@ -99,7 +99,7 @@ export class WsiCompareController {
     @observable.ref pairKeys: { left: string; right: string } | null = null;
     /**
      * The precomputed alignment group holding both slides, when they are
-     * sections of the same tissue in one sample.
+     * sections of the same tissue.
      */
     @observable.ref precomputed: WsiBlockAlignment | null = null;
     /** The reference tissue piece the views last followed by, or null. */
@@ -129,10 +129,10 @@ export class WsiCompareController {
 
     constructor(
         private readonly pane: (side: WsiPaneSide) => WsiComparePane | null,
-        /** Loads a sample's precomputed alignment groups. */
-        private readonly loadSampleAlignments: (
-            sampleId: string
-        ) => Promise<WsiBlockAlignment[]> = () => Promise.resolve([])
+        /** Loads the patient's precomputed alignment groups. */
+        private readonly loadAlignments: () => Promise<
+            WsiBlockAlignment[]
+        > = () => Promise.resolve([])
     ) {
         makeObservable(this);
     }
@@ -286,18 +286,14 @@ export class WsiCompareController {
     }
 
     /**
-     * Loads the sample's alignment groups when both slides are of one sample,
-     * and keeps the first group (a block's before a cross-block one) that
-     * has both.
+     * Loads the patient's alignment groups and keeps the first group (a
+     * block's before a cross-block one) that has both slides.
      */
     private loadPrecomputed(left: string | null, right: string | null) {
         this.precomputed = null;
         this.precomputedPiece = null;
         if (!left || !right) return;
-        const leftSample = this.pane('left')?.state.selectedSlide?.sample_id;
-        const rightSample = this.pane('right')?.state.selectedSlide?.sample_id;
-        if (!leftSample || leftSample !== rightSample) return;
-        this.loadSampleAlignments(leftSample).then(groups => {
+        this.loadAlignments().then(groups => {
             const keys = this.pairKeys;
             if (!keys || keys.left !== left || keys.right !== right) return;
             this.setPrecomputed(

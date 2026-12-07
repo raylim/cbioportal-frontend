@@ -2,7 +2,7 @@ import {
     groupHasSlide,
     MIN_PIECE_DICE,
     parseBlockAlignment,
-    parseSampleAlignments,
+    parseAlignmentGroups,
     precomputedPairMap,
 } from './wsiBlockAlignment';
 import { applyAffine } from './wsiCompareTransform';
@@ -72,8 +72,8 @@ describe('precomputed block alignments', () => {
         expect(alignment.slides[B].pieces).toHaveLength(2);
         expect(alignment.kind).toBe('tissue');
         expect(parseBlockAlignment({})).toBeNull();
-        expect(parseSampleAlignments({ groups: [served, {}] })).toHaveLength(1);
-        expect(parseSampleAlignments(null)).toEqual([]);
+        expect(parseAlignmentGroups({ groups: [served, {}] })).toHaveLength(1);
+        expect(parseAlignmentGroups(null)).toEqual([]);
         expect(groupHasSlide(alignment, R)).toBe(true);
         expect(groupHasSlide(alignment, A)).toBe(true);
         expect(groupHasSlide(alignment, 'WSI-0000-0000-0000-0999')).toBe(false);

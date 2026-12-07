@@ -10,7 +10,7 @@ import { WsiAnnotation } from './wsiViewerTypes';
 import { WsiComparePane, WsiCompareController } from './wsiCompareController';
 import { WsiAlignPanel } from './wsiCompareView';
 import { alignmentStorageKey } from './wsiCompareStore';
-import { parseSampleAlignments } from './wsiBlockAlignment';
+import { parseAlignmentGroups } from './wsiBlockAlignment';
 import { makeSlide, makeTileMetadata } from './wsiTestFixtures';
 import {
     attachTestController,
@@ -225,7 +225,7 @@ describe('Side by side: sync, alignment and pane activity', () => {
     async function openWith(groups: any[], blocks?: [string, string]) {
         const { left, right } = samplePanes(blocks);
         const loader = jest.fn(() =>
-            Promise.resolve(parseSampleAlignments({ groups }))
+            Promise.resolve(parseAlignmentGroups({ groups }))
         );
         const compare = new WsiCompareController(
             side => (side === 'left' ? left : right),
@@ -247,7 +247,7 @@ describe('Side by side: sync, alignment and pane activity', () => {
         const { compare, loader, leftViewer, rightViewer } = await openWith([
             twoPieceGroup('block'),
         ]);
-        expect(loader).toHaveBeenCalledWith('S-1');
+        expect(loader).toHaveBeenCalled();
         expect(compare.syncMode).toBe('precomputed');
         // Over piece 1 the right view is 100 px to the right; over piece 2, 200 px left and 40 down.
         leftViewer.viewport.panTo(new Point(0.125, 0.5), true);
@@ -285,27 +285,20 @@ describe('Side by side: sync, alignment and pane activity', () => {
         expect(both.compare.precomputed?.kind).toBe('block');
     });
 
-    it('does not load alignments for slides of different samples', () => {
-        const loader = jest.fn(() => Promise.resolve([]));
-        const left = stubPane('aaaaaaaaaaaa', 4000);
-        const right = stubPane('bbbbbbbbbbbb', 4000);
-        act(() => {
-            left.state.selectedSlide = makeSlide({
-                slide_key: 'aaaaaaaaaaaa',
-                sample_id: 'S-1',
-            });
-            right.state.selectedSlide = makeSlide({
-                slide_key: 'bbbbbbbbbbbb',
-                sample_id: 'S-2',
-            });
-        });
-        const compare = new WsiCompareController(
-            side => (side === 'left' ? left : right),
-            loader
+    it('follows the relative position when no group has both slides', async () => {
+        const { compare } = await openWith(
+            [
+                {
+                    ...twoPieceGroup('tissue'),
+                    slides: {
+                        'WSI-0000-0000-0000-000a': twoPieceGroup('tissue')
+                            .slides['WSI-0000-0000-0000-000a'],
+                    },
+                },
+            ],
+            ['block:x', 'block:y']
         );
-        compare.setOpen(true);
-        compare.refreshPair();
-        expect(loader).not.toHaveBeenCalled();
+        expect(compare.precomputed).toBeNull();
         expect(compare.syncMode).toBe('relative');
     });
 

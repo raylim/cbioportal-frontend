@@ -89,7 +89,7 @@ import {
     WsiCompareController,
     WsiPaneSide,
 } from './wsiCompareController';
-import { loadWsiSampleAlignments } from './wsiBlockAlignment';
+import { loadWsiPatientAlignments } from './wsiBlockAlignment';
 import {
     WsiAlignMarkers,
     WsiAlignPanel,
@@ -263,11 +263,11 @@ export default class WSIViewer extends React.Component<WsiViewerProps, {}> {
     @observable.ref private comparePane: WsiViewerPane | null = null;
     private readonly compare = new WsiCompareController(
         side => (side === 'left' ? this.primaryPane : this.comparePane),
-        sampleId =>
-            loadWsiSampleAlignments(
+        () =>
+            loadWsiPatientAlignments(
                 this.tileServerBase,
                 this.props.studyId,
-                sampleId
+                this.props.patientId
             )
     );
     private readonly compareRowRef = React.createRef<HTMLDivElement>();
