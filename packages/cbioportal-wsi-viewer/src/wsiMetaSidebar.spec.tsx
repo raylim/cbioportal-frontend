@@ -4,6 +4,7 @@
 import * as React from 'react';
 import TestRenderer, { act } from 'react-test-renderer';
 import {
+    splitImageNotice,
     WsiMetaSidebar,
     wsiSidebarSectionAnnotatingExpandedKey,
     wsiSidebarSectionCollapsedKey,
@@ -318,5 +319,38 @@ describe('WsiMetaSidebar image notice', () => {
     it('shows nothing when unset or blank', () => {
         expect(json(undefined)).not.toContain('wsi-image-notice');
         expect(json('   ')).not.toContain('wsi-image-notice');
+    });
+    it('puts the first sentence in bold', () => {
+        const renderer = TestRenderer.create(
+            <WsiMetaSidebar
+                width={300}
+                showImageProperties={false}
+                wsiRows={[]}
+                showPathology={false}
+                pathRows={[]}
+                imageNotice="Pathology images are available to MSK investigators only. Please engage the Department."
+            />
+        );
+        const strong = renderer.root.findByType('strong');
+        expect(strong.children).toEqual([
+            'Pathology images are available to MSK investigators only.',
+        ]);
+        expect(JSON.stringify(renderer.toJSON())).toContain(
+            'Please engage the Department.'
+        );
+    });
+});
+
+describe('splitImageNotice', () => {
+    it('splits off the first sentence', () => {
+        expect(splitImageNotice('One. Two. Three.')).toEqual([
+            'One.',
+            'Two. Three.',
+        ]);
+        expect(splitImageNotice('Only one sentence.')).toEqual([
+            'Only one sentence.',
+            '',
+        ]);
+        expect(splitImageNotice('No end mark')).toEqual(['No end mark', '']);
     });
 });

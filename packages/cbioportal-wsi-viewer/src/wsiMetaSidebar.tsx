@@ -7,13 +7,47 @@ import { useWsiPanelFlag, WsiPanelHeader } from './wsiPanelChrome';
 const SIDEBAR_COLORS = WSI_THEME;
 
 const imageNoticeStyle: React.CSSProperties = {
-    margin: 0,
-    padding: '6px 10px',
-    borderBottom: `1px solid ${WSI_THEME.border}`,
-    color: WSI_THEME.muted,
-    fontSize: 11,
-    lineHeight: 1.4,
+    display: 'flex',
+    gap: 8,
+    margin: '8px 10px',
+    padding: '8px 10px',
+    background: '#fff8e6',
+    borderLeft: `3px solid ${WSI_THEME.orange}`,
+    borderRadius: 2,
+    color: WSI_THEME.text,
+    fontSize: 12,
+    lineHeight: 1.45,
 };
+
+/**
+ * The notice with its first sentence in bold: deployments put the restriction
+ * first ("... MSK investigators only ...") and the request after it.
+ */
+export function splitImageNotice(notice: string): [string, string] {
+    const match = /^(.+?[.!?])(\s+[\s\S]*)?$/.exec(notice);
+    return match ? [match[1], (match[2] || '').trim()] : [notice, ''];
+}
+
+function ImageNotice({ notice }: { notice: string }) {
+    const [lead, rest] = splitImageNotice(notice);
+    return (
+        <div
+            data-testid="wsi-image-notice"
+            role="note"
+            style={imageNoticeStyle}
+        >
+            <i
+                aria-hidden="true"
+                className="fa fa-lock"
+                style={{ color: WSI_THEME.orange, marginTop: 2 }}
+            />
+            <span>
+                <strong>{lead}</strong>
+                {rest && <> {rest}</>}
+            </span>
+        </div>
+    );
+}
 
 const emptyStateStyle: React.CSSProperties = {
     color: SIDEBAR_COLORS.muted,
@@ -452,15 +486,7 @@ function WsiMetaSidebarComponent({
                 onHide={onHide}
                 hideTestId="wsi-metadata-hide"
             />
-            {imageNotice?.trim() && (
-                <p
-                    data-testid="wsi-image-notice"
-                    role="note"
-                    style={imageNoticeStyle}
-                >
-                    {imageNotice.trim()}
-                </p>
-            )}
+            {imageNotice?.trim() && <ImageNotice notice={imageNotice.trim()} />}
             {/* Keyed, so a new order moves sections rather than remounting them. */}
             {(annotationsFirst
                 ? ([
