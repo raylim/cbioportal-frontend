@@ -280,8 +280,7 @@ export default class WSIViewer extends React.Component<WsiViewerProps, {}> {
     );
     private readonly compareRowRef = React.createRef<HTMLDivElement>();
     private comparePairReaction: IReactionDisposer | null = null;
-    private compareFromUrlReaction: IReactionDisposer | null = null;
-    /** The link's side by side was applied for the first slide shown. */
+    /** The link's side by side was applied when the first slide opened. */
     private compareFromUrlDone = false;
     @observable private requestedSlideNoticeDismissed = false;
     private slideSelectionTimer: ReturnType<typeof setTimeout> | null = null;
@@ -711,6 +710,12 @@ export default class WSIViewer extends React.Component<WsiViewerProps, {}> {
                     slide.slide_key
                 );
                 this.compare.attachViewer('left', viewer, openSeadragon);
+                // A link's side by side opens after the left view it names
+                // has been restored, so opening it does not move that view.
+                if (!this.compareFromUrlDone) {
+                    this.compareFromUrlDone = true;
+                    setTimeout(() => this.applyCompareFromUrl(), 0);
+                }
             },
             onViewerDestroyed: () => {
                 this.annotationController.detachViewer();
@@ -754,8 +759,8 @@ export default class WSIViewer extends React.Component<WsiViewerProps, {}> {
             () => this.compare.refreshPair(),
             { fireImmediately: true }
         );
-        // Side by side lives in the link: written as it changes, and a link
-        // with it opens it once the left slide shows.
+        // Side by side lives in the link: written as it changes (a link with
+        // it opens it once the left viewer has opened, see onViewerOpened).
         this.compareUrlReaction = reaction(
             () => [
                 this.compare.open,
@@ -764,16 +769,6 @@ export default class WSIViewer extends React.Component<WsiViewerProps, {}> {
                 this.compare.locked ? 0 : this.compare.rightRevision,
             ],
             () => this.writeCompareToUrl()
-        );
-        this.compareFromUrlReaction = reaction(
-            () => this.viewerState.selectedSlide?.slide_key,
-            key => {
-                if (key && !this.compareFromUrlDone) {
-                    this.compareFromUrlDone = true;
-                    this.applyCompareFromUrl();
-                }
-            },
-            { fireImmediately: true }
         );
         void this.controller.loadHierarchy();
     }
@@ -981,8 +976,6 @@ export default class WSIViewer extends React.Component<WsiViewerProps, {}> {
         this.comparePairReaction = null;
         this.compareUrlReaction?.();
         this.compareUrlReaction = null;
-        this.compareFromUrlReaction?.();
-        this.compareFromUrlReaction = null;
         if (this.compareUrlTimer !== null) clearTimeout(this.compareUrlTimer);
         this.compare.dispose();
         action(() => {
