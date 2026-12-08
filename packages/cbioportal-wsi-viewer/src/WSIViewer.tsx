@@ -2003,8 +2003,16 @@ function StatusBarButton({
  */
 const STATUS_BAR_CURSOR_MIN_PX = 520;
 const STATUS_BAR_COMPARE_TEXT_MIN_PX = 420;
-/** Below this the scale shows as its label only, without the bar. */
-const STATUS_BAR_SCALE_GRAPHIC_MIN_PX = 300;
+/**
+ * Room the status bar's parts take (px), to tell whether the scale fits:
+ * its padding, the magnification, each button, the gap between items, and
+ * about a character of the scale label.
+ */
+const STATUS_BAR_PADDING_PX = 20;
+const STATUS_BAR_MAGNIFICATION_PX = 44;
+const STATUS_BAR_BUTTON_PX = 26;
+const STATUS_BAR_GAP_PX = 10;
+const STATUS_BAR_CHAR_PX = 7;
 /** Below this, Go to position, Copy link and Download move into a ⋯ menu. */
 const STATUS_BAR_ACTIONS_MENU_BELOW_PX = 260;
 /** Room the cursor position keeps, so it does not move the bar as it changes. */
@@ -2034,8 +2042,6 @@ const ViewerStatusBar = observer(function ViewerStatusBar({
     const width = useElementWidth(barRef);
     const showCursor = width === 0 || width >= STATUS_BAR_CURSOR_MIN_PX;
     const compareText = width === 0 || width >= STATUS_BAR_COMPARE_TEXT_MIN_PX;
-    const scaleGraphic =
-        width === 0 || width >= STATUS_BAR_SCALE_GRAPHIC_MIN_PX;
     const actionsInMenu = width > 0 && width < STATUS_BAR_ACTIONS_MENU_BELOW_PX;
     const [menuOpen, setMenuOpen] = React.useState(false);
     const handleKey = (e: React.KeyboardEvent) => {
@@ -2057,6 +2063,23 @@ const ViewerStatusBar = observer(function ViewerStatusBar({
         viewScale !== null && mpp?.x
             ? chooseScaleBar(mpp.x / viewScale)
             : undefined;
+
+    // The scale (bar and label) stays in the bar when it fits next to the
+    // magnification and the buttons; otherwise it shows over the slide.
+    const buttons =
+        (actionsInMenu
+            ? 1
+            : 1 + (onCopyLink ? 1 : 0) + (showDownload ? 1 : 0)) +
+        (compare ? 1 : 0);
+    const scaleNeeds = scaleBar
+        ? scaleBar.widthPx + 6 + scaleBar.label.length * STATUS_BAR_CHAR_PX
+        : 0;
+    const fixedNeeds =
+        STATUS_BAR_PADDING_PX +
+        (magnification ? STATUS_BAR_MAGNIFICATION_PX + STATUS_BAR_GAP_PX : 0) +
+        buttons * (STATUS_BAR_BUTTON_PX + STATUS_BAR_GAP_PX) +
+        (compare && compareText ? 60 : 0);
+    const scaleInBar = width === 0 || fixedNeeds + scaleNeeds <= width;
 
     let cursorLabel = '';
     if (cursorPos) {
@@ -2095,13 +2118,50 @@ const ViewerStatusBar = observer(function ViewerStatusBar({
         >
             {/* Too narrow for the cursor position in the bar: it shows over
                 the slide's bottom-left corner while the pointer is on it. */}
+            {scaleBar && !scaleInBar && (
+                <span
+                    data-testid="wsi-scale-bar-overlay"
+                    title="Scale"
+                    style={{
+                        position: 'absolute',
+                        left: 6,
+                        bottom: 'calc(100% + 6px)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        padding: '2px 6px',
+                        borderRadius: 3,
+                        background: 'rgba(255,255,255,0.88)',
+                        border: `1px solid ${C.border}`,
+                        color: C.text,
+                        fontSize: 11,
+                        pointerEvents: 'none',
+                    }}
+                >
+                    <span
+                        aria-hidden="true"
+                        style={{
+                            display: 'inline-block',
+                            width: scaleBar.widthPx,
+                            height: 6,
+                            borderLeft: `2px solid ${C.text}`,
+                            borderRight: `2px solid ${C.text}`,
+                            borderBottom: `2px solid ${C.text}`,
+                        }}
+                    />
+                    {scaleBar.label}
+                </span>
+            )}
             {!showCursor && cursorPos && (
                 <span
                     data-testid="wsi-cursor-position-overlay"
                     style={{
                         position: 'absolute',
                         left: 6,
-                        bottom: 'calc(100% + 6px)',
+                        bottom:
+                            scaleBar && !scaleInBar
+                                ? 'calc(100% + 32px)'
+                                : 'calc(100% + 6px)',
                         padding: '1px 6px',
                         borderRadius: 3,
                         background: 'rgba(255,255,255,0.88)',
@@ -2123,23 +2183,21 @@ const ViewerStatusBar = observer(function ViewerStatusBar({
                     {magnification}
                 </span>
             )}
-            {scaleBar && (
+            {scaleBar && scaleInBar && (
                 <span
                     data-testid="wsi-scale-bar"
-                    title={scaleBar.label}
+                    title="Scale"
                     style={{
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: 6,
-                        flexShrink: 1,
-                        minWidth: 0,
-                        overflow: 'hidden',
+                        flexShrink: 0,
                     }}
                 >
                     <span
                         aria-hidden="true"
                         style={{
-                            display: scaleGraphic ? 'inline-block' : 'none',
+                            display: 'inline-block',
                             width: scaleBar.widthPx,
                             height: 6,
                             borderLeft: `2px solid ${C.text}`,
