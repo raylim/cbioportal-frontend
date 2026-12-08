@@ -172,6 +172,8 @@ export interface WsiViewerProps {
      * annotations; unset, they show on all and the service refuses others'.
      */
     annotationUser?: string;
+    /** The deployment's terms for the images, shown in the Details sidebar. */
+    imageNotice?: string;
     /**
      * An annotation to open, as from a link made by `annotationLink`: once
      * the slide's annotations load it is shown, fitted in the view and
@@ -1847,6 +1849,7 @@ export default class WSIViewer extends React.Component<WsiViewerProps, {}> {
                         {/* Right metadata sidebar */}
                         <WsiMetaSidebar
                             width={this.sidebarWidth}
+                            imageNotice={this.props.imageNotice}
                             showImageProperties={!!sidePane.state.selectedMeta}
                             wsiRows={this.selectedWsiRows}
                             showPathology={

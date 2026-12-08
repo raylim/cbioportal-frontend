@@ -6,6 +6,15 @@ import { useWsiPanelFlag, WsiPanelHeader } from './wsiPanelChrome';
 
 const SIDEBAR_COLORS = WSI_THEME;
 
+const imageNoticeStyle: React.CSSProperties = {
+    margin: 0,
+    padding: '6px 10px',
+    borderBottom: `1px solid ${WSI_THEME.border}`,
+    color: WSI_THEME.muted,
+    fontSize: 11,
+    lineHeight: 1.4,
+};
+
 const emptyStateStyle: React.CSSProperties = {
     color: SIDEBAR_COLORS.muted,
     fontSize: 13,
@@ -339,6 +348,7 @@ function WsiMetaSidebarComponent({
     clinicalRows,
     annotating = false,
     onHide,
+    imageNotice,
 }: {
     width: number;
     showImageProperties: boolean;
@@ -367,6 +377,11 @@ function WsiMetaSidebarComponent({
     annotating?: boolean;
     /** Shows a header button that hides the sidebar. */
     onHide?: () => void;
+    /**
+     * The deployment's terms for the images, shown under the header whenever
+     * the sidebar is open; unset or blank shows nothing.
+     */
+    imageNotice?: string;
 }) {
     const annotationsFirst = annotating && !!annotationPanel;
     const imageProperties = (
@@ -437,6 +452,15 @@ function WsiMetaSidebarComponent({
                 onHide={onHide}
                 hideTestId="wsi-metadata-hide"
             />
+            {imageNotice?.trim() && (
+                <p
+                    data-testid="wsi-image-notice"
+                    role="note"
+                    style={imageNoticeStyle}
+                >
+                    {imageNotice.trim()}
+                </p>
+            )}
             {/* Keyed, so a new order moves sections rather than remounting them. */}
             {(annotationsFirst
                 ? ([

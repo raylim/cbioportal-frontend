@@ -25,6 +25,11 @@ export interface WsiViewerConfig {
      * called with the portal session cookie. Off when unset.
      */
     annotations?: WsiAnnotationsConfig;
+    /**
+     * The deployment's terms for the images (e.g. who to collaborate with),
+     * shown in the Details sidebar. Hidden when unset or blank.
+     */
+    imageNotice?: string;
 }
 
 export interface WsiAnnotationsConfig {
@@ -46,6 +51,7 @@ export interface WsiViewerRuntime {
     fetchImpl: typeof fetch;
     osdPrefixUrl?: string;
     annotations?: WsiAnnotationsConfig;
+    imageNotice?: string;
 }
 
 // Resolves the global at call time so a replaced `window.fetch` is used.
@@ -85,6 +91,7 @@ export function configureWsiViewerRuntime(config: WsiViewerConfig): void {
         fetchImpl: config.fetchImpl ?? globalFetch,
         osdPrefixUrl: config.osdPrefixUrl,
         annotations: config.annotations,
+        imageNotice: config.imageNotice?.trim() || undefined,
     };
 }
 

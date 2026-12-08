@@ -284,3 +284,39 @@ describe('WsiMetaSidebar clinical show more', () => {
         expect(json(renderer)).toContain('Show 2 more');
     });
 });
+
+describe('WsiMetaSidebar image notice', () => {
+    function json(imageNotice?: string): string {
+        return JSON.stringify(
+            TestRenderer.create(
+                <WsiMetaSidebar
+                    width={300}
+                    showImageProperties={false}
+                    wsiRows={[]}
+                    showPathology={false}
+                    pathRows={[]}
+                    imageNotice={imageNotice}
+                />
+            ).toJSON()
+        );
+    }
+
+    it('shows the notice under the Details header, before the sections', () => {
+        const out = json(
+            'Images courtesy of MSK Pathology and Laboratory Medicine. Research use requires collaboration with the Department.'
+        );
+        expect(out).toContain('wsi-image-notice');
+        expect(out).toContain('Research use requires collaboration');
+        expect(out.indexOf('"Details"')).toBeLessThan(
+            out.indexOf('wsi-image-notice')
+        );
+        expect(out.indexOf('wsi-image-notice')).toBeLessThan(
+            out.indexOf('"Image properties"')
+        );
+    });
+
+    it('shows nothing when unset or blank', () => {
+        expect(json(undefined)).not.toContain('wsi-image-notice');
+        expect(json('   ')).not.toContain('wsi-image-notice');
+    });
+});

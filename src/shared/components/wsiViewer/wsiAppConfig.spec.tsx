@@ -99,6 +99,17 @@ describe('buildWsiViewerConfig', () => {
         delete mockServerConfig.wsi_annotation_label_vocabulary;
         delete mockServerConfig.wsi_annotation_label_vocabulary_strict;
     });
+
+    it('passes the image notice from the frontend properties', () => {
+        expect(buildWsiViewerConfig().imageNotice).toBeUndefined();
+        mockServerConfig.wsi_image_notice = '';
+        expect(buildWsiViewerConfig().imageNotice).toBeUndefined();
+        mockServerConfig.wsi_image_notice =
+            'Images courtesy of MSK Pathology and Laboratory Medicine.';
+        expect(buildWsiViewerConfig().imageNotice).toBe(
+            'Images courtesy of MSK Pathology and Laboratory Medicine.'
+        );
+    });
 });
 
 describe('AppWsiViewer', () => {

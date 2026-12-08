@@ -49,6 +49,7 @@ export function buildWsiViewerConfig(): WsiViewerConfig {
                   ),
               }
             : undefined,
+        imageNotice: getServerConfig().wsi_image_notice || undefined,
     };
 }
 
