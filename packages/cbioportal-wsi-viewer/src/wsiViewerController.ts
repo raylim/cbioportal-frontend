@@ -11,6 +11,8 @@ import {
     downloadCanvasAsJpeg,
     scheduleHashStateWrite,
     writeSelectedSlideState,
+    WsiHashState,
+    WsiHashViewport,
 } from './wsiViewStateUtils';
 import { getWsiViewerRuntime } from './wsiViewerConfig';
 import { WSI_THEME } from './wsiTheme';
@@ -607,6 +609,29 @@ export class WsiViewerController {
 
     cancelSlideSelection(): void {
         this.cancelActiveMount();
+    }
+
+    /** The slide's current view (centre and zoom), or null before it shows. */
+    currentView(): WsiHashState | null {
+        if (!hasLaidOutContainer(this.mountedViewer)) return null;
+        return buildWsiViewState({
+            selectedSlideId: this.state.selectedSlide?.slide_key,
+            osdViewer: this.mountedViewer,
+        });
+    }
+
+    /** Shows `view` (image centre and zoom) on the current slide. */
+    showView(view: WsiHashViewport): boolean {
+        const slide = this.state.selectedSlide;
+        if (!slide || !this.mountedViewer || !this.openSeadragon) return false;
+        restoreOrHomeViewport({
+            osdViewer: this.mountedViewer,
+            hashState: { slideId: slide.slide_key, ...view },
+            selectedSlideId: slide.slide_key,
+            openSeadragon: this.openSeadragon,
+            meta: this.state.selectedMeta,
+        });
+        return true;
     }
 
     restoreCurrentViewportFromHash(): void {

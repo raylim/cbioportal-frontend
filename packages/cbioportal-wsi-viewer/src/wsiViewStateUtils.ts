@@ -7,13 +7,25 @@ export type WsiHashViewport = {
 };
 
 /**
+ * Side by side in a `#wsi:` hash: the right-hand slide (`cmp`), and, while the
+ * views move separately (`unlock=1`), the right view (`cx`, `cy`, `cz`). With
+ * the views locked the right one follows the left, so it needs no viewport.
+ */
+export type WsiHashCompare = {
+    slideId: string;
+    unlocked?: boolean;
+} & Partial<WsiHashViewport>;
+
+/**
  * A `#wsi:` hash selects a slide and may also carry a viewport. The selection
  * form without coordinates (`#wsi:slide=X`) is written when a slide is chosen
- * before its viewport is known.
+ * before its viewport is known. `compare` is the side-by-side slide; written
+ * as undefined it keeps the hash's current comparison, as null it removes it.
  */
-export type WsiHashState =
+export type WsiHashState = (
     | ({ slideId: string } & WsiHashViewport)
-    | { slideId: string; x?: undefined; y?: undefined; z?: undefined };
+    | { slideId: string; x?: undefined; y?: undefined; z?: undefined }
+) & { compare?: WsiHashCompare | null };
 
 export function hasWsiHashViewport(
     state: WsiHashState | null | undefined
@@ -41,14 +53,33 @@ export interface WsiUrlStateAdapter {
     subscribe(listener: () => void): () => void;
 }
 
+function formatCompare(compare: WsiHashCompare | null | undefined): string {
+    if (!compare) return '';
+    let out = `&cmp=${encodeURIComponent(compare.slideId)}`;
+    if (compare.unlocked) {
+        out += '&unlock=1';
+        if (
+            compare.x !== undefined &&
+            compare.y !== undefined &&
+            compare.z !== undefined
+        ) {
+            out += `&cx=${Math.round(compare.x)}&cy=${Math.round(
+                compare.y
+            )}&cz=${compare.z.toFixed(6)}`;
+        }
+    }
+    return out;
+}
+
 export function formatWsiHash(state: WsiHashState): string {
     const slide = `wsi:slide=${encodeURIComponent(state.slideId)}`;
+    const compare = formatCompare(state.compare);
     if (!hasWsiHashViewport(state)) {
-        return slide;
+        return slide + compare;
     }
     return `${slide}&x=${Math.round(state.x)}&y=${Math.round(
         state.y
-    )}&z=${state.z.toFixed(6)}`;
+    )}&z=${state.z.toFixed(6)}${compare}`;
 }
 
 /** Slide and viewport shown by an OpenSeadragon viewer, in image pixels. */
@@ -117,6 +148,19 @@ export function writeSelectedSlideState(
     return urlState.write({ slideId: selectedSlideId });
 }
 
+/**
+ * Stores the side-by-side slide (or, with null, removes it) next to the
+ * stored slide selection; nothing is written without a selection.
+ */
+export function writeCompareState(
+    urlState: WsiUrlStateAdapter,
+    compare: WsiHashCompare | null
+): string {
+    const existing = urlState.read();
+    if (!existing) return urlState.currentUrl();
+    return urlState.write({ ...existing, compare });
+}
+
 export function clearWsiHashFromCurrentUrl(): void {
     if (
         typeof window === 'undefined' ||
@@ -156,6 +200,20 @@ export function scheduleHashStateWrite({
     }, 80);
 }
 
+/** The hash's side-by-side slide; a malformed right view is left out. */
+function readCompare(params: URLSearchParams): WsiHashCompare | null {
+    const slideId = params.get('cmp');
+    if (!slideId) return null;
+    const unlocked = params.get('unlock') === '1';
+    const x = parseFloat(params.get('cx') ?? 'NaN');
+    const y = parseFloat(params.get('cy') ?? 'NaN');
+    const z = parseFloat(params.get('cz') ?? 'NaN');
+    if (unlocked && isFinite(x) && isFinite(y) && isFinite(z)) {
+        return { slideId, unlocked, x, y, z };
+    }
+    return unlocked ? { slideId, unlocked } : { slideId };
+}
+
 export function readWsiHashState(): WsiHashState | null {
     if (typeof window === 'undefined') return null;
     const hash = window.location.hash;
@@ -165,8 +223,9 @@ export function readWsiHashState(): WsiHashState | null {
         const params = new URLSearchParams(hash.slice(prefix.length));
         const slideId = params.get('slide') ?? '';
         if (!slideId) return null;
+        const compare = readCompare(params);
         if (!params.has('x') && !params.has('y') && !params.has('z')) {
-            return { slideId };
+            return compare ? { slideId, compare } : { slideId };
         }
         const x = parseFloat(params.get('x') ?? 'NaN');
         const y = parseFloat(params.get('y') ?? 'NaN');
@@ -175,7 +234,7 @@ export function readWsiHashState(): WsiHashState | null {
         if (!isFinite(x) || !isFinite(y) || !isFinite(z)) {
             return null;
         }
-        return { slideId, x, y, z };
+        return compare ? { slideId, x, y, z, compare } : { slideId, x, y, z };
     } catch (_) {
         return null;
     }
@@ -184,7 +243,15 @@ export function readWsiHashState(): WsiHashState | null {
 /** Keeps the view state in the `#wsi:` hash of the current URL. */
 export const hashUrlState: WsiUrlStateAdapter = {
     read: readWsiHashState,
-    write: state => writeWsiHashToCurrentUrl(formatWsiHash(state)),
+    // A write that says nothing about the comparison keeps the hash's one.
+    write: state =>
+        writeWsiHashToCurrentUrl(
+            formatWsiHash(
+                state.compare === undefined
+                    ? { ...state, compare: readWsiHashState()?.compare }
+                    : state
+            )
+        ),
     clear: clearWsiHashFromCurrentUrl,
     currentUrl: () => window.location.href,
     subscribe(listener) {
