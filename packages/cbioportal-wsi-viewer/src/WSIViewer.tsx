@@ -2003,16 +2003,6 @@ function StatusBarButton({
  */
 const STATUS_BAR_CURSOR_MIN_PX = 520;
 const STATUS_BAR_COMPARE_TEXT_MIN_PX = 420;
-/**
- * Room the status bar's parts take (px), to tell whether the scale fits:
- * its padding, the magnification, each button, the gap between items, and
- * about a character of the scale label.
- */
-const STATUS_BAR_PADDING_PX = 20;
-const STATUS_BAR_MAGNIFICATION_PX = 44;
-const STATUS_BAR_BUTTON_PX = 26;
-const STATUS_BAR_GAP_PX = 10;
-const STATUS_BAR_CHAR_PX = 7;
 /** Below this, Go to position, Copy link and Download move into a ⋯ menu. */
 const STATUS_BAR_ACTIONS_MENU_BELOW_PX = 260;
 /** Room the cursor position keeps, so it does not move the bar as it changes. */
@@ -2064,22 +2054,39 @@ const ViewerStatusBar = observer(function ViewerStatusBar({
             ? chooseScaleBar(mpp.x / viewScale)
             : undefined;
 
-    // The scale (bar and label) stays in the bar when it fits next to the
-    // magnification and the buttons; otherwise it shows over the slide.
-    const buttons =
-        (actionsInMenu
-            ? 1
-            : 1 + (onCopyLink ? 1 : 0) + (showDownload ? 1 : 0)) +
-        (compare ? 1 : 0);
-    const scaleNeeds = scaleBar
-        ? scaleBar.widthPx + 6 + scaleBar.label.length * STATUS_BAR_CHAR_PX
-        : 0;
-    const fixedNeeds =
-        STATUS_BAR_PADDING_PX +
-        (magnification ? STATUS_BAR_MAGNIFICATION_PX + STATUS_BAR_GAP_PX : 0) +
-        buttons * (STATUS_BAR_BUTTON_PX + STATUS_BAR_GAP_PX) +
-        (compare && compareText ? 60 : 0);
-    const scaleInBar = width === 0 || fixedNeeds + scaleNeeds <= width;
+    // The scale (bar and label) stays in the bar while the bar's items fit;
+    // otherwise it shows over the slide. Measured after layout: the room the
+    // other items leave, against the scale's own width when last in the bar.
+    const [scaleInBar, setScaleInBar] = React.useState(true);
+    const scaleWidth = React.useRef(0);
+    React.useLayoutEffect(() => {
+        const bar = barRef.current;
+        if (!bar || !scaleBar) return;
+        const style = getComputedStyle(bar);
+        const gap = parseFloat(style.columnGap) || 0;
+        const items = Array.from(bar.children).filter(
+            child =>
+                getComputedStyle(child).position !== 'absolute' &&
+                !(child as HTMLElement).dataset.spacer
+        ) as HTMLElement[];
+        const used =
+            items.reduce((sum, item) => sum + item.offsetWidth, 0) +
+            gap * Math.max(0, items.length) +
+            (parseFloat(style.paddingLeft) || 0) +
+            (parseFloat(style.paddingRight) || 0);
+        if (scaleInBar) {
+            const scale = bar.querySelector<HTMLElement>(
+                '[data-testid="wsi-scale-bar"]'
+            );
+            if (scale) scaleWidth.current = scale.offsetWidth;
+            if (used > bar.clientWidth + 1) setScaleInBar(false);
+        } else if (
+            used + scaleWidth.current + gap <= bar.clientWidth &&
+            scaleWidth.current > 0
+        ) {
+            setScaleInBar(true);
+        }
+    });
 
     let cursorLabel = '';
     if (cursorPos) {
@@ -2209,7 +2216,7 @@ const ViewerStatusBar = observer(function ViewerStatusBar({
                     <span>{scaleBar.label}</span>
                 </span>
             )}
-            <span style={{ flex: 1, minWidth: 0 }} />
+            <span data-spacer="1" style={{ flex: 1, minWidth: 0 }} />
             {showCursor && (
                 <span
                     data-testid="wsi-cursor-position"
