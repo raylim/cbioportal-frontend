@@ -93,6 +93,7 @@ import {
     WsiCompareController,
     WsiPaneSide,
 } from './wsiCompareController';
+import { useElementWidth } from './wsiElementWidth';
 import { loadWsiPatientAlignments } from './wsiBlockAlignment';
 import {
     WsiAlignMarkers,
@@ -1980,7 +1981,10 @@ function StatusBarButton({
                 aria-pressed={pressed}
                 aria-disabled={disabled || undefined}
                 onClick={disabled ? undefined : onClick}
-                style={disabled ? { opacity: 0.55 } : undefined}
+                style={{
+                    flexShrink: 0,
+                    ...(disabled ? { opacity: 0.55 } : {}),
+                }}
             >
                 <i className={`fa ${icon}`} aria-hidden="true" />
                 {text && <span style={{ marginLeft: 4 }}>{text}</span>}
@@ -1993,6 +1997,15 @@ function StatusBarButton({
  * The strip along the bottom of the slide: the on-screen magnification and a
  * scale bar on the left, the cursor's position and the view tools on the right.
  */
+/**
+ * Below these widths (px) the status bar drops the cursor position, then
+ * shows the Compare button as an icon.
+ */
+const STATUS_BAR_CURSOR_MIN_PX = 520;
+const STATUS_BAR_COMPARE_TEXT_MIN_PX = 420;
+/** Room the cursor position keeps, so it does not move the bar as it changes. */
+const CURSOR_LABEL_WIDTH_PX = 168;
+
 const ViewerStatusBar = observer(function ViewerStatusBar({
     viewer,
     onChangeX,
@@ -2013,6 +2026,10 @@ const ViewerStatusBar = observer(function ViewerStatusBar({
     } = viewer;
     const [copied, setCopied] = React.useState(false);
     const [goToOpen, setGoToOpen] = React.useState(false);
+    const barRef = React.useRef<HTMLDivElement>(null);
+    const width = useElementWidth(barRef);
+    const showCursor = width === 0 || width >= STATUS_BAR_CURSOR_MIN_PX;
+    const compareText = width === 0 || width >= STATUS_BAR_COMPARE_TEXT_MIN_PX;
     const handleKey = (e: React.KeyboardEvent) => {
         if (e.key === 'Enter') onGo();
         if (e.key === 'Escape') setGoToOpen(false);
@@ -2044,6 +2061,7 @@ const ViewerStatusBar = observer(function ViewerStatusBar({
 
     return (
         <div
+            ref={barRef}
             data-testid="wsi-status-bar"
             style={{
                 position: 'absolute',
@@ -2051,14 +2069,16 @@ const ViewerStatusBar = observer(function ViewerStatusBar({
                 left: 0,
                 right: 0,
                 display: 'flex',
+                flexWrap: 'nowrap',
                 alignItems: 'center',
-                gap: 12,
+                gap: 10,
                 padding: '4px 10px',
                 background: 'rgba(250,250,250,0.94)',
                 borderTop: `1px solid ${C.border}`,
                 fontSize: 12,
                 color: C.text,
                 fontVariantNumeric: 'tabular-nums',
+                whiteSpace: 'nowrap',
                 zIndex: 10,
             }}
         >
@@ -2066,7 +2086,7 @@ const ViewerStatusBar = observer(function ViewerStatusBar({
                 <span
                     data-testid="wsi-magnification"
                     title="Magnification on screen"
-                    style={{ minWidth: 36, fontWeight: 700 }}
+                    style={{ minWidth: 36, fontWeight: 700, flexShrink: 0 }}
                 >
                     {magnification}
                 </span>
@@ -2079,6 +2099,7 @@ const ViewerStatusBar = observer(function ViewerStatusBar({
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: 6,
+                        flexShrink: 0,
                     }}
                 >
                     <span
@@ -2096,62 +2117,83 @@ const ViewerStatusBar = observer(function ViewerStatusBar({
                     <span>{scaleBar.label}</span>
                 </span>
             )}
-            <span style={{ flex: 1 }} />
-            {cursorPos && (
+            <span style={{ flex: 1, minWidth: 0 }} />
+            {showCursor && (
                 <span
                     data-testid="wsi-cursor-position"
-                    style={{ color: C.muted, whiteSpace: 'nowrap' }}
+                    aria-hidden={!cursorPos || undefined}
+                    style={{
+                        color: C.muted,
+                        width: CURSOR_LABEL_WIDTH_PX,
+                        flexShrink: 1,
+                        minWidth: 0,
+                        overflow: 'hidden',
+                        textOverflow: 'ellipsis',
+                        textAlign: 'right',
+                    }}
                 >
                     {cursorLabel}
                 </span>
             )}
-            {goToOpen && (
-                <span
-                    className="input-group input-group-sm"
-                    style={{
-                        width: 'auto',
-                        display: 'inline-flex',
-                        alignItems: 'center',
-                        gap: 4,
-                    }}
-                >
-                    <input
-                        type="number"
-                        aria-label="X in image pixels"
-                        value={inputX}
-                        placeholder="x px"
-                        autoFocus
-                        className="form-control input-sm"
-                        style={{ width: 84, height: 24 }}
-                        onChange={e => onChangeX(e.target.value)}
-                        onKeyDown={handleKey}
-                    />
-                    <input
-                        type="number"
-                        aria-label="Y in image pixels"
-                        value={inputY}
-                        placeholder="y px"
-                        className="form-control input-sm"
-                        style={{ width: 84, height: 24 }}
-                        onChange={e => onChangeY(e.target.value)}
-                        onKeyDown={handleKey}
-                    />
-                    <button
-                        type="button"
-                        className="btn btn-primary btn-xs"
-                        onClick={onGo}
+            <span style={{ position: 'relative', flexShrink: 0 }}>
+                {goToOpen && (
+                    <span
+                        data-testid="wsi-goto-popover"
+                        className="input-group input-group-sm"
+                        style={{
+                            position: 'absolute',
+                            right: 0,
+                            bottom: 'calc(100% + 8px)',
+                            width: 'auto',
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: 4,
+                            padding: 6,
+                            background: '#fff',
+                            border: `1px solid ${C.border}`,
+                            borderRadius: 4,
+                            boxShadow: '0 2px 8px rgba(0,0,0,0.18)',
+                            zIndex: 20,
+                        }}
                     >
-                        Go
-                    </button>
-                </span>
-            )}
-            <StatusBarButton
-                label="Go to a position (image pixels)"
-                icon="fa-crosshairs"
-                testId="wsi-goto-button"
-                pressed={goToOpen}
-                onClick={() => setGoToOpen(open => !open)}
-            />
+                        <input
+                            type="number"
+                            aria-label="X in image pixels"
+                            value={inputX}
+                            placeholder="x px"
+                            autoFocus
+                            className="form-control input-sm"
+                            style={{ width: 84, height: 24 }}
+                            onChange={e => onChangeX(e.target.value)}
+                            onKeyDown={handleKey}
+                        />
+                        <input
+                            type="number"
+                            aria-label="Y in image pixels"
+                            value={inputY}
+                            placeholder="y px"
+                            className="form-control input-sm"
+                            style={{ width: 84, height: 24 }}
+                            onChange={e => onChangeY(e.target.value)}
+                            onKeyDown={handleKey}
+                        />
+                        <button
+                            type="button"
+                            className="btn btn-primary btn-xs"
+                            onClick={onGo}
+                        >
+                            Go
+                        </button>
+                    </span>
+                )}
+                <StatusBarButton
+                    label="Go to a position (image pixels)"
+                    icon="fa-crosshairs"
+                    testId="wsi-goto-button"
+                    pressed={goToOpen}
+                    onClick={() => setGoToOpen(open => !open)}
+                />
+            </span>
             {onCopyLink && (
                 <StatusBarButton
                     label="Copy a link to this exact view (slide, position, zoom)"
@@ -2177,7 +2219,7 @@ const ViewerStatusBar = observer(function ViewerStatusBar({
                               "Compare: show another slide of the patient side by side (the same block's other stain first)"
                     }
                     icon="fa-columns"
-                    text="Compare"
+                    text={compareText ? 'Compare' : undefined}
                     testId="wsi-compare-button"
                     pressed={compare.open}
                     disabled={!compare.open && !!compare.unavailable}

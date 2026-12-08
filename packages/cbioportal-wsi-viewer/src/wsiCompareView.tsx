@@ -1,3 +1,4 @@
+import { useElementWidth } from './wsiElementWidth';
 import * as React from 'react';
 import { observer } from 'mobx-react';
 import { PatientHierarchy, Sample, Slide } from './wsiViewerTypes';
@@ -571,14 +572,23 @@ export const WsiPaneHeader = observer(
         );
         const groups = groupPairCandidates(candidates);
         const pickerId = `wsi-compare-picker-${side}`;
+        const headerRef = React.useRef<HTMLDivElement>(null);
+        const width = useElementWidth(headerRef);
+        // Narrow, the picker keeps the room: the stain shows as its dot and
+        // the Slide ID (also in the picker's label) is left out.
+        const narrow = width > 0 && width < PANE_HEADER_FULL_MIN_PX;
         return (
             <div
+                ref={headerRef}
                 data-testid={`wsi-pane-header-${side}`}
+                data-narrow={narrow || undefined}
                 style={{
                     display: 'flex',
                     alignItems: 'center',
                     gap: 6,
                     minWidth: 0,
+                    overflow: 'hidden',
+                    whiteSpace: 'nowrap',
                     padding: '3px 8px',
                     background: active ? '#eef4fb' : colors.bar,
                     borderBottom: `2px solid ${
@@ -592,11 +602,13 @@ export const WsiPaneHeader = observer(
                 {slide && (
                     <span
                         data-testid={`wsi-pane-stain-${side}`}
+                        title={narrow ? slideStainLabel(slide) : undefined}
                         style={{
                             display: 'inline-flex',
                             alignItems: 'center',
                             gap: 4,
                             whiteSpace: 'nowrap',
+                            flexShrink: 0,
                         }}
                     >
                         <span
@@ -608,7 +620,7 @@ export const WsiPaneHeader = observer(
                                 background: getStainDotColor(slide),
                             }}
                         />
-                        {slideStainLabel(slide)}
+                        {!narrow && slideStainLabel(slide)}
                     </span>
                 )}
                 <label htmlFor={pickerId} className="sr-only">
@@ -626,7 +638,7 @@ export const WsiPaneHeader = observer(
                         if (picked) onSelect(picked.slide, picked.sample);
                     }}
                     style={{
-                        minWidth: 0,
+                        minWidth: 80,
                         flex: '1 1 auto',
                         maxWidth: 360,
                         height: 22,
@@ -651,7 +663,7 @@ export const WsiPaneHeader = observer(
                         </optgroup>
                     ))}
                 </select>
-                {slide && (
+                {slide && !narrow && (
                     <span
                         data-testid={`wsi-pane-slide-id-${side}`}
                         title="Slide ID"
@@ -659,6 +671,10 @@ export const WsiPaneHeader = observer(
                             color: colors.muted,
                             whiteSpace: 'nowrap',
                             fontVariantNumeric: 'tabular-nums',
+                            minWidth: 0,
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                            flexShrink: 10,
                         }}
                     >
                         {formatSlideId(slide.slide_key)}
@@ -876,6 +892,18 @@ export const WsiAlignMarkers = observer(
     }
 );
 
+/** The narrowest a pane may be dragged to, in px (when the row allows). */
+export const MIN_PANE_PX = 320;
+/** Pane headers narrower than this show the stain as its dot and no Slide ID. */
+const PANE_HEADER_FULL_MIN_PX = 440;
+
+/** The split, kept so that each pane is at least MIN_PANE_PX wide. */
+export function clampSplitToWidth(split: number, rowWidth: number): number {
+    if (!(rowWidth > 0)) return split;
+    const min = Math.min(0.5, MIN_PANE_PX / rowWidth);
+    return Math.min(1 - min, Math.max(min, split));
+}
+
 /**
  * The draggable divider between the panes; the arrow keys move it by 5%
  * of the width (Home and End to the limits).
@@ -896,7 +924,10 @@ export const WsiCompareDivider = observer(
                 const rect = rowRef.current?.getBoundingClientRect();
                 if (rect && rect.width > 0) {
                     compare.setSplit(
-                        (moveEvent.clientX - rect.left) / rect.width
+                        clampSplitToWidth(
+                            (moveEvent.clientX - rect.left) / rect.width,
+                            rect.width
+                        )
                     );
                 }
             };
@@ -927,10 +958,14 @@ export const WsiCompareDivider = observer(
                         ArrowLeft: -0.05,
                         ArrowRight: 0.05,
                     };
-                    if (event.key === 'Home') compare.setSplit(0);
-                    else if (event.key === 'End') compare.setSplit(1);
+                    const rowWidth =
+                        rowRef.current?.getBoundingClientRect().width || 0;
+                    const set = (split: number) =>
+                        compare.setSplit(clampSplitToWidth(split, rowWidth));
+                    if (event.key === 'Home') set(0);
+                    else if (event.key === 'End') set(1);
                     else if (step[event.key] !== undefined) {
-                        compare.setSplit(compare.split + step[event.key]);
+                        set(compare.split + step[event.key]);
                     } else return;
                     event.preventDefault();
                 }}
