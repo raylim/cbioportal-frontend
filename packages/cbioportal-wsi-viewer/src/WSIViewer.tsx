@@ -477,6 +477,14 @@ export default class WSIViewer extends React.Component<WsiViewerProps, {}> {
                         slide.slide_key
                     );
                     this.compare.attachViewer('right', viewer, openSeadragon);
+                    // The link's left view was written with the panes side
+                    // by side; shown again now that they are, it is the
+                    // same view (zoom depends on the pane's width).
+                    const leftView = this.pendingLeftView;
+                    if (leftView) {
+                        this.pendingLeftView = null;
+                        this.controller.showView(leftView);
+                    }
                     const view = this.pendingRightView;
                     if (
                         view &&
@@ -536,6 +544,8 @@ export default class WSIViewer extends React.Component<WsiViewerProps, {}> {
         else this.openCompare();
     };
 
+    /** The left view a link with side by side named, shown again once it opens. */
+    private pendingLeftView: WsiHashViewport | null = null;
     /** The right view a link asked for, shown once the right slide opens. */
     private pendingRightView:
         | ({ slideId: string } & WsiHashViewport)
@@ -590,6 +600,10 @@ export default class WSIViewer extends React.Component<WsiViewerProps, {}> {
             return;
         }
         this.urlCompareApplied = true;
+        this.pendingLeftView =
+            !this.compare.open && hash.x !== undefined
+                ? { x: hash.x, y: hash.y, z: hash.z }
+                : null;
         this.compare.setLocked(!wanted.unlocked);
         this.pendingRightView =
             wanted.unlocked &&
