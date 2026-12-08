@@ -2003,6 +2003,10 @@ function StatusBarButton({
  */
 const STATUS_BAR_CURSOR_MIN_PX = 520;
 const STATUS_BAR_COMPARE_TEXT_MIN_PX = 420;
+/** Below this the scale shows as its label only, without the bar. */
+const STATUS_BAR_SCALE_GRAPHIC_MIN_PX = 300;
+/** Below this, Go to position, Copy link and Download move into a ⋯ menu. */
+const STATUS_BAR_ACTIONS_MENU_BELOW_PX = 260;
 /** Room the cursor position keeps, so it does not move the bar as it changes. */
 const CURSOR_LABEL_WIDTH_PX = 168;
 
@@ -2030,6 +2034,10 @@ const ViewerStatusBar = observer(function ViewerStatusBar({
     const width = useElementWidth(barRef);
     const showCursor = width === 0 || width >= STATUS_BAR_CURSOR_MIN_PX;
     const compareText = width === 0 || width >= STATUS_BAR_COMPARE_TEXT_MIN_PX;
+    const scaleGraphic =
+        width === 0 || width >= STATUS_BAR_SCALE_GRAPHIC_MIN_PX;
+    const actionsInMenu = width > 0 && width < STATUS_BAR_ACTIONS_MENU_BELOW_PX;
+    const [menuOpen, setMenuOpen] = React.useState(false);
     const handleKey = (e: React.KeyboardEvent) => {
         if (e.key === 'Enter') onGo();
         if (e.key === 'Escape') setGoToOpen(false);
@@ -2080,8 +2088,32 @@ const ViewerStatusBar = observer(function ViewerStatusBar({
                 fontVariantNumeric: 'tabular-nums',
                 whiteSpace: 'nowrap',
                 zIndex: 10,
+                // Nothing reaches past the pane's sides; the popovers and the
+                // cursor position above the bar still show.
+                clipPath: 'inset(-400px 0 0 0)',
             }}
         >
+            {/* Too narrow for the cursor position in the bar: it shows over
+                the slide's bottom-left corner while the pointer is on it. */}
+            {!showCursor && cursorPos && (
+                <span
+                    data-testid="wsi-cursor-position-overlay"
+                    style={{
+                        position: 'absolute',
+                        left: 6,
+                        bottom: 'calc(100% + 6px)',
+                        padding: '1px 6px',
+                        borderRadius: 3,
+                        background: 'rgba(255,255,255,0.88)',
+                        border: `1px solid ${C.border}`,
+                        color: C.text,
+                        fontSize: 11,
+                        pointerEvents: 'none',
+                    }}
+                >
+                    {cursorLabel}
+                </span>
+            )}
             {magnification && (
                 <span
                     data-testid="wsi-magnification"
@@ -2094,18 +2126,20 @@ const ViewerStatusBar = observer(function ViewerStatusBar({
             {scaleBar && (
                 <span
                     data-testid="wsi-scale-bar"
-                    title="Scale"
+                    title={scaleBar.label}
                     style={{
                         display: 'inline-flex',
                         alignItems: 'center',
                         gap: 6,
-                        flexShrink: 0,
+                        flexShrink: 1,
+                        minWidth: 0,
+                        overflow: 'hidden',
                     }}
                 >
                     <span
                         aria-hidden="true"
                         style={{
-                            display: 'inline-block',
+                            display: scaleGraphic ? 'inline-block' : 'none',
                             width: scaleBar.widthPx,
                             height: 6,
                             borderLeft: `2px solid ${C.text}`,
@@ -2135,80 +2169,196 @@ const ViewerStatusBar = observer(function ViewerStatusBar({
                     {cursorLabel}
                 </span>
             )}
-            <span style={{ position: 'relative', flexShrink: 0 }}>
-                {goToOpen && (
-                    <span
-                        data-testid="wsi-goto-popover"
-                        className="input-group input-group-sm"
-                        style={{
-                            position: 'absolute',
-                            right: 0,
-                            bottom: 'calc(100% + 8px)',
-                            width: 'auto',
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 4,
-                            padding: 6,
-                            background: '#fff',
-                            border: `1px solid ${C.border}`,
-                            borderRadius: 4,
-                            boxShadow: '0 2px 8px rgba(0,0,0,0.18)',
-                            zIndex: 20,
-                        }}
-                    >
-                        <input
-                            type="number"
-                            aria-label="X in image pixels"
-                            value={inputX}
-                            placeholder="x px"
-                            autoFocus
-                            className="form-control input-sm"
-                            style={{ width: 84, height: 24 }}
-                            onChange={e => onChangeX(e.target.value)}
-                            onKeyDown={handleKey}
-                        />
-                        <input
-                            type="number"
-                            aria-label="Y in image pixels"
-                            value={inputY}
-                            placeholder="y px"
-                            className="form-control input-sm"
-                            style={{ width: 84, height: 24 }}
-                            onChange={e => onChangeY(e.target.value)}
-                            onKeyDown={handleKey}
-                        />
-                        <button
-                            type="button"
-                            className="btn btn-primary btn-xs"
-                            onClick={onGo}
+            {actionsInMenu ? (
+                <span style={{ position: 'relative', flexShrink: 0 }}>
+                    {menuOpen && (
+                        <span
+                            data-testid="wsi-status-menu"
+                            style={{
+                                position: 'absolute',
+                                right: 0,
+                                bottom: 'calc(100% + 8px)',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 6,
+                                padding: 6,
+                                background: '#fff',
+                                border: `1px solid ${C.border}`,
+                                borderRadius: 4,
+                                boxShadow: '0 2px 8px rgba(0,0,0,0.18)',
+                                zIndex: 20,
+                            }}
                         >
-                            Go
-                        </button>
+                            <span
+                                style={{ position: 'relative', flexShrink: 0 }}
+                            >
+                                {goToOpen && (
+                                    <span
+                                        data-testid="wsi-goto-popover"
+                                        className="input-group input-group-sm"
+                                        style={{
+                                            position: 'absolute',
+                                            right: 0,
+                                            bottom: 'calc(100% + 8px)',
+                                            width: 'auto',
+                                            display: 'inline-flex',
+                                            alignItems: 'center',
+                                            gap: 4,
+                                            padding: 6,
+                                            background: '#fff',
+                                            border: `1px solid ${C.border}`,
+                                            borderRadius: 4,
+                                            boxShadow:
+                                                '0 2px 8px rgba(0,0,0,0.18)',
+                                            zIndex: 20,
+                                        }}
+                                    >
+                                        <input
+                                            type="number"
+                                            aria-label="X in image pixels"
+                                            value={inputX}
+                                            placeholder="x px"
+                                            autoFocus
+                                            className="form-control input-sm"
+                                            style={{ width: 84, height: 24 }}
+                                            onChange={e =>
+                                                onChangeX(e.target.value)
+                                            }
+                                            onKeyDown={handleKey}
+                                        />
+                                        <input
+                                            type="number"
+                                            aria-label="Y in image pixels"
+                                            value={inputY}
+                                            placeholder="y px"
+                                            className="form-control input-sm"
+                                            style={{ width: 84, height: 24 }}
+                                            onChange={e =>
+                                                onChangeY(e.target.value)
+                                            }
+                                            onKeyDown={handleKey}
+                                        />
+                                        <button
+                                            type="button"
+                                            className="btn btn-primary btn-xs"
+                                            onClick={onGo}
+                                        >
+                                            Go
+                                        </button>
+                                    </span>
+                                )}
+                                <StatusBarButton
+                                    label="Go to a position (image pixels)"
+                                    icon="fa-crosshairs"
+                                    testId="wsi-goto-button"
+                                    pressed={goToOpen}
+                                    onClick={() => setGoToOpen(open => !open)}
+                                />
+                            </span>
+                            {onCopyLink && (
+                                <StatusBarButton
+                                    label="Copy a link to this exact view (slide, position, zoom)"
+                                    icon={copied ? 'fa-check' : 'fa-link'}
+                                    testId="wsi-share-button"
+                                    onClick={handleCopy}
+                                />
+                            )}
+                            {showDownload && (
+                                <StatusBarButton
+                                    label="Download current viewport as JPEG"
+                                    icon="fa-download"
+                                    testId="wsi-download-button"
+                                    onClick={onDownload}
+                                />
+                            )}
+                        </span>
+                    )}
+                    <StatusBarButton
+                        label="More: go to a position, copy a link, download"
+                        icon="fa-ellipsis-h"
+                        testId="wsi-status-more"
+                        pressed={menuOpen}
+                        onClick={() => setMenuOpen(open => !open)}
+                    />
+                </span>
+            ) : (
+                <>
+                    <span style={{ position: 'relative', flexShrink: 0 }}>
+                        {goToOpen && (
+                            <span
+                                data-testid="wsi-goto-popover"
+                                className="input-group input-group-sm"
+                                style={{
+                                    position: 'absolute',
+                                    right: 0,
+                                    bottom: 'calc(100% + 8px)',
+                                    width: 'auto',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 4,
+                                    padding: 6,
+                                    background: '#fff',
+                                    border: `1px solid ${C.border}`,
+                                    borderRadius: 4,
+                                    boxShadow: '0 2px 8px rgba(0,0,0,0.18)',
+                                    zIndex: 20,
+                                }}
+                            >
+                                <input
+                                    type="number"
+                                    aria-label="X in image pixels"
+                                    value={inputX}
+                                    placeholder="x px"
+                                    autoFocus
+                                    className="form-control input-sm"
+                                    style={{ width: 84, height: 24 }}
+                                    onChange={e => onChangeX(e.target.value)}
+                                    onKeyDown={handleKey}
+                                />
+                                <input
+                                    type="number"
+                                    aria-label="Y in image pixels"
+                                    value={inputY}
+                                    placeholder="y px"
+                                    className="form-control input-sm"
+                                    style={{ width: 84, height: 24 }}
+                                    onChange={e => onChangeY(e.target.value)}
+                                    onKeyDown={handleKey}
+                                />
+                                <button
+                                    type="button"
+                                    className="btn btn-primary btn-xs"
+                                    onClick={onGo}
+                                >
+                                    Go
+                                </button>
+                            </span>
+                        )}
+                        <StatusBarButton
+                            label="Go to a position (image pixels)"
+                            icon="fa-crosshairs"
+                            testId="wsi-goto-button"
+                            pressed={goToOpen}
+                            onClick={() => setGoToOpen(open => !open)}
+                        />
                     </span>
-                )}
-                <StatusBarButton
-                    label="Go to a position (image pixels)"
-                    icon="fa-crosshairs"
-                    testId="wsi-goto-button"
-                    pressed={goToOpen}
-                    onClick={() => setGoToOpen(open => !open)}
-                />
-            </span>
-            {onCopyLink && (
-                <StatusBarButton
-                    label="Copy a link to this exact view (slide, position, zoom)"
-                    icon={copied ? 'fa-check' : 'fa-link'}
-                    testId="wsi-share-button"
-                    onClick={handleCopy}
-                />
-            )}
-            {showDownload && (
-                <StatusBarButton
-                    label="Download current viewport as JPEG"
-                    icon="fa-download"
-                    testId="wsi-download-button"
-                    onClick={onDownload}
-                />
+                    {onCopyLink && (
+                        <StatusBarButton
+                            label="Copy a link to this exact view (slide, position, zoom)"
+                            icon={copied ? 'fa-check' : 'fa-link'}
+                            testId="wsi-share-button"
+                            onClick={handleCopy}
+                        />
+                    )}
+                    {showDownload && (
+                        <StatusBarButton
+                            label="Download current viewport as JPEG"
+                            icon="fa-download"
+                            testId="wsi-download-button"
+                            onClick={onDownload}
+                        />
+                    )}
+                </>
             )}
             {compare && (
                 <StatusBarButton
