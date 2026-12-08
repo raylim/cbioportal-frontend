@@ -246,6 +246,12 @@ function getInitialMatchFilter(
  * Patient slide viewer: loads the patient's slide hierarchy from the portal
  * and shows the selected slide.
  */
+/**
+ * When a link's left view is shown again after side by side opens: after the
+ * panes' resize, and once more in case it was late.
+ */
+const LINKED_VIEW_SETTLE_MS = [400, 1200];
+
 @observer
 export default class WSIViewer extends React.Component<WsiViewerProps, {}> {
     private readonly viewerState = new WsiViewerState();
@@ -478,12 +484,19 @@ export default class WSIViewer extends React.Component<WsiViewerProps, {}> {
                     );
                     this.compare.attachViewer('right', viewer, openSeadragon);
                     // The link's left view was written with the panes side
-                    // by side; shown again now that they are, it is the
-                    // same view (zoom depends on the pane's width).
+                    // by side; shown again once they are laid out so, it is
+                    // the same view (zoom depends on the pane's width, and
+                    // the left pane resizes as the right one appears).
                     const leftView = this.pendingLeftView;
                     if (leftView) {
                         this.pendingLeftView = null;
-                        this.controller.showView(leftView);
+                        for (const delay of LINKED_VIEW_SETTLE_MS) {
+                            setTimeout(() => {
+                                if (this.compare.open) {
+                                    this.controller.showView(leftView);
+                                }
+                            }, delay);
+                        }
                     }
                     const view = this.pendingRightView;
                     if (
