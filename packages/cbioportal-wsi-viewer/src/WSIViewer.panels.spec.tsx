@@ -102,6 +102,14 @@ describe('WSIViewer hideable panels', () => {
         expect(window.localStorage.getItem(WSI_NAV_COLLAPSED_KEY)).toBeNull();
     });
 
+    it("shows the host's image notice in the details sidebar", () => {
+        const notice = 'Images are for MSK use only. Please ask first.';
+        expect(
+            byTestId(makeViewer({ imageNotice: notice }), 'wsi-image-notice')
+        ).toHaveLength(1);
+        expect(byTestId(makeViewer(), 'wsi-image-notice')).toHaveLength(0);
+    });
+
     it('hides the details sidebar and its resize handle', () => {
         const viewer = makeViewer();
         act(() => viewer.hideMetadata());
