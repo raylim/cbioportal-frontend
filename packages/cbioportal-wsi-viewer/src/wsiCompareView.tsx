@@ -460,10 +460,12 @@ export const WsiAlignPanel = observer(
                         Copy annotations: {from} → {to} slide
                     </strong>
                     {!unavailable && compare.transferVia === 'precomputed' && (
-                        <span data-testid="wsi-compare-copy-via">
-                            Through the automatic alignment: each annotation
-                            follows the tissue piece under it. Place 3 point
-                            pairs to use your own alignment instead.
+                        <span
+                            data-testid="wsi-compare-copy-via"
+                            style={{ color: colors.muted }}
+                            title="Each annotation follows the tissue piece under it. Place 3 point pairs to use your own alignment instead."
+                        >
+                            Through the automatic alignment
                         </span>
                     )}
                     {unavailable ? (
