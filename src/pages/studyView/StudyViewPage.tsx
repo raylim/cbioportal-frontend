@@ -1168,6 +1168,8 @@ export default class StudyViewPage extends React.Component<
                                             <LoadingIndicator
                                                 isLoading={true}
                                                 center={true}
+                                                size="big"
+                                                noFade={true}
                                             />
                                         )}
                                     </MSKTab>
