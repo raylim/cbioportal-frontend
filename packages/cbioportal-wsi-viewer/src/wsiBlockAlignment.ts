@@ -253,3 +253,59 @@ export function precomputedPairMap(
     }
     return globalPair();
 }
+
+export interface WsiPrecomputedPieceMap {
+    piece: number;
+    /** The piece's box on the left slide, level-0 px: x0, y0, x1, y1. */
+    box: [number, number, number, number];
+    /** Left slide level-0 px → right slide level-0 px, for this piece. */
+    transform: WsiAffine;
+    /** The lower tissue overlap (Dice) of the two slides' piece fits. */
+    dice: number;
+}
+
+/**
+ * The left → right map of every tissue piece fitted well enough on both
+ * slides, with the piece's box on the left slide: a whole-slide comparison
+ * follows each piece, as pieces move independently on the glass.
+ */
+export function precomputedPieceMaps(
+    alignment: WsiBlockAlignment,
+    leftKey: string,
+    rightKey: string
+): WsiPrecomputedPieceMap[] {
+    const left = slideMaps(alignment, leftKey);
+    const right = slideMaps(alignment, rightKey);
+    if (!left || !right) return [];
+    const leftIsReference = leftKey === alignment.referenceSlideKey;
+    const rightIsReference = rightKey === alignment.referenceSlideKey;
+    const pieces = (leftIsReference ? right : left).pieces;
+    const maps: WsiPrecomputedPieceMap[] = [];
+    for (const piece of pieces) {
+        const toLeft = pieceMap(left, piece.piece, leftIsReference);
+        const toRight = pieceMap(right, piece.piece, rightIsReference);
+        const leftInverse = toLeft && invertAffine(toLeft.transform);
+        if (!toLeft || !toRight || !leftInverse) continue;
+        const [x0, y0, x1, y1] = piece.bbox;
+        const corners = [
+            { x: x0, y: y0 },
+            { x: x1, y: y0 },
+            { x: x1, y: y1 },
+            { x: x0, y: y1 },
+        ].map(corner => applyAffine(toLeft.transform, corner));
+        const xs = corners.map(p => p.x);
+        const ys = corners.map(p => p.y);
+        maps.push({
+            piece: piece.piece,
+            box: [
+                Math.min(...xs),
+                Math.min(...ys),
+                Math.max(...xs),
+                Math.max(...ys),
+            ],
+            transform: composeAffine(toRight.transform, leftInverse),
+            dice: Math.min(toLeft.dice, toRight.dice),
+        });
+    }
+    return maps;
+}

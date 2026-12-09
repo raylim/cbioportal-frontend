@@ -35,6 +35,7 @@ import {
 import {
     groupHasSlide,
     precomputedPairMap,
+    precomputedPieceMaps,
     WsiBlockAlignment,
 } from './wsiBlockAlignment';
 
@@ -235,6 +236,14 @@ export class WsiCompareController {
             at,
             atSide
         );
+    }
+
+    /** Every tissue piece's precomputed left → right map, boxed on the left slide. */
+    @computed get precomputedPieces() {
+        const keys = this.pairKeys;
+        return this.precomputed && keys
+            ? precomputedPieceMaps(this.precomputed, keys.left, keys.right)
+            : [];
     }
 
     /** The map the right view follows the left one by. */

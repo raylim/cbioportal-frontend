@@ -4,6 +4,7 @@ import {
     parseBlockAlignment,
     parseAlignmentGroups,
     precomputedPairMap,
+    precomputedPieceMaps,
 } from './wsiBlockAlignment';
 import { applyAffine } from './wsiCompareTransform';
 
@@ -187,5 +188,26 @@ describe('precomputed block alignments', () => {
         expect(
             precomputedPairMap(alignment, A, 'WSI-0000-0000-0000-0999')
         ).toBeNull();
+    });
+});
+
+describe('precomputedPieceMaps', () => {
+    it('lists each piece fitted on both slides, boxed on the left slide, with its own map', () => {
+        const maps = precomputedPieceMaps(alignment, A, B);
+        expect(maps.map(m => m.piece)).toEqual([1, 2]);
+        // A is R shifted (+100, +50), so its boxes are shifted too.
+        expect(maps[1].box).toEqual([5100, 50, 6100, 1050]);
+        // R (5500, 500) is A (5600, 550) and B (5200, 520).
+        expect(applyAffine(maps[1].transform, { x: 5600, y: 550 })).toEqual({
+            x: 5200,
+            y: 520,
+        });
+        expect(maps[1].dice).toBe(0.9);
+    });
+
+    it('lists none when either slide has no usable fit', () => {
+        expect(
+            precomputedPieceMaps(alignment, A, 'WSI-0000-0000-0000-000c')
+        ).toEqual([]);
     });
 });
