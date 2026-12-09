@@ -1580,7 +1580,8 @@ export default class WSIViewer extends React.Component<WsiViewerProps, {}> {
                             </button>
                         </div>
                     )}
-                {pane.state.spinnerVisible && selectedSlide && (
+                {((pane.state.spinnerVisible && selectedSlide) ||
+                    pane.state.initialSlidePending) && (
                     <div
                         data-testid="wsi-loading-spinner"
                         style={{
