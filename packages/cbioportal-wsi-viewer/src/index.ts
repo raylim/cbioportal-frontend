@@ -24,6 +24,7 @@ export {
     slideKeyFromSlideId,
     slideKeysMatch,
 } from './wsiSlideId';
+export { splitImageNotice, wsiImageNoticeHash } from './wsiImageNotice';
 export { createPromiseCache, PromiseCache } from './wsiCacheUtils';
 export * from './wsiTheme';
 export {
