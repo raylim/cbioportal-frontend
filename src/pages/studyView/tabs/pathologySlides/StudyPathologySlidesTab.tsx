@@ -566,7 +566,12 @@ const StudySlidesViewerView: React.FunctionComponent<StudyPathologySlidesTabProp
         const page = store.page.result;
         if (!page) {
             return (
-                <LoadingIndicator isLoading={true} center={true} size="big" />
+                <LoadingIndicator
+                    isLoading={true}
+                    center={true}
+                    size="big"
+                    noFade={true}
+                />
             );
         }
 
