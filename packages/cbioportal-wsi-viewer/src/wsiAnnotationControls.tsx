@@ -2576,15 +2576,22 @@ function transferDescription(annotation: WsiAnnotation): string | null {
     if (!from) return null;
     const um = provenance!.transform_residual_um;
     const px = provenance!.transform_residual_px;
-    const error =
-        typeof um === 'number'
-            ? ` (alignment error ${um} µm)`
-            : typeof px === 'number'
-            ? ` (alignment error ${px} px)`
-            : '';
+    const dice = provenance!.alignment_dice;
+    const how =
+        provenance!.transform_model === 'precomputed'
+            ? `the automatic tissue alignment${
+                  typeof dice === 'number' ? ` (tissue overlap ${dice})` : ''
+              }`
+            : `an alignment${
+                  typeof um === 'number'
+                      ? ` (alignment error ${um} µm)`
+                      : typeof px === 'number'
+                      ? ` (alignment error ${px} px)`
+                      : ''
+              }`;
     return `Copied from slide ${formatSlideId(
         from.slide_key
-    )} through an alignment${error}; ${
+    )} through ${how}; ${
         provenance!.verified === true
             ? 'its place was verified'
             : 'its place is not verified yet'

@@ -271,40 +271,70 @@ export function isTransferVerified(
 }
 
 /**
+ * How an annotation was carried to the other slide: point pairs placed by
+ * hand (the fit's model and error), or the precomputed alignment of the
+ * slides' tissue (`precomputed`: its method, the tissue piece whose fit was
+ * used, or null for the whole slide, and that fit's tissue overlap).
+ */
+export type WsiTransferAlignment =
+    | {
+          kind: 'points';
+          model: string;
+          residual: number | null;
+          unit: 'um' | 'px';
+      }
+    | {
+          kind: 'precomputed';
+          method: string;
+          piece: number | null;
+          dice: number;
+      };
+
+/**
  * The provenance of an annotation copied onto another slide through an
  * alignment: a new annotation of the user's (`source: "manual"`, as the
  * service lets only trusted writers create machine-made ones), naming the
- * annotation and slide it came from, the alignment's model and error
- * (`transform_residual_um`, or `transform_residual_px` without a scale), and
- * `verified: false` until a person checks it. A copy of an AI annotation,
- * or of one made from AI annotations, keeps `derived_from_ai: true` ("AI,
- * edited").
+ * annotation and slide it came from, how it was aligned (a point fit's model
+ * and error, `transform_residual_um`, or `transform_residual_px` without a
+ * scale; or `transform_model: "precomputed"` with the alignment's method,
+ * piece and tissue overlap), and `verified: false` until a person checks
+ * it. A copy of an AI annotation, or of one made from AI annotations, keeps
+ * `derived_from_ai: true` ("AI, edited").
  */
 export function transferredProvenance(
     source: { id: string; provenance?: Record<string, unknown> | null },
-    from: {
-        slideKey: string;
-        model: string;
-        residual: number | null;
-        unit: 'um' | 'px';
-    }
+    slideKey: string,
+    alignment: WsiTransferAlignment
 ): Record<string, unknown> {
     const fromAi =
         isAiProvenance(source.provenance) ||
         source.provenance?.derived_from_ai === true;
-    const residual =
-        from.residual === null ? null : Math.round(from.residual * 100) / 100;
+    const round = (value: number) => Math.round(value * 100) / 100;
+    const how =
+        alignment.kind === 'precomputed'
+            ? {
+                  transform_model: 'precomputed',
+                  alignment_method: alignment.method,
+                  alignment_piece: alignment.piece,
+                  alignment_dice: round(alignment.dice),
+              }
+            : {
+                  transform_model: alignment.model,
+                  [alignment.unit === 'um'
+                      ? 'transform_residual_um'
+                      : 'transform_residual_px']:
+                      alignment.residual === null
+                          ? null
+                          : round(alignment.residual),
+              };
     return {
         source: 'manual',
         operation: 'transfer',
         transferred_from: {
-            slide_key: from.slideKey,
+            slide_key: slideKey,
             annotation_id: source.id,
         },
-        transform_model: from.model,
-        [from.unit === 'um'
-            ? 'transform_residual_um'
-            : 'transform_residual_px']: residual,
+        ...how,
         verified: false,
         ...(fromAi ? { derived_from_ai: true } : {}),
     };

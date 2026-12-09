@@ -459,6 +459,13 @@ export const WsiAlignPanel = observer(
                     <strong>
                         Copy annotations: {from} → {to} slide
                     </strong>
+                    {!unavailable && compare.transferVia === 'precomputed' && (
+                        <span data-testid="wsi-compare-copy-via">
+                            Through the automatic alignment: each annotation
+                            follows the tissue piece under it. Place 3 point
+                            pairs to use your own alignment instead.
+                        </span>
+                    )}
                     {unavailable ? (
                         <span style={{ color: colors.muted }}>
                             {unavailable}

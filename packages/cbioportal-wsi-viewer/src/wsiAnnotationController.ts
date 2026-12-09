@@ -46,6 +46,7 @@ import {
     verifiedProvenance,
     WsiAnnotationApiBody,
     WsiShapeOperation,
+    WsiTransferAlignment,
 } from './wsiAnnotationBody';
 import {
     WsiServiceAccessIssue,
@@ -7401,18 +7402,17 @@ export class WsiAnnotationController implements WsiSlideNotesHost {
      * and unverified (see `transferredProvenance`).
      */
     async addTransferred(
-        items: Array<{ source: WsiAnnotation; svg: string }>,
-        from: {
-            slideKey: string;
-            model: string;
-            residual: number | null;
-            unit: 'um' | 'px';
-        }
+        items: Array<{
+            source: WsiAnnotation;
+            svg: string;
+            alignment: WsiTransferAlignment;
+        }>,
+        fromSlideKey: string
     ): Promise<{ created: WsiAnnotation[]; failed: number }> {
         if (!this.canEdit || !this.slideKey || !items.length) {
             return { created: [], failed: items.length };
         }
-        const drafts = items.map(({ source, svg }) => {
+        const drafts = items.map(({ source, svg, alignment }) => {
             const draft = this.draftAnnotation(
                 svg,
                 source.body?.[0]?.value || this.newShapeLabel()
@@ -7423,7 +7423,11 @@ export class WsiAnnotationController implements WsiSlideNotesHost {
                 colorName: source.colorName ?? draft.colorName,
                 layerName: source.layerName || draft.layerName,
                 note: source.note || undefined,
-                provenance: transferredProvenance(source, from),
+                provenance: transferredProvenance(
+                    source,
+                    fromSlideKey,
+                    alignment
+                ),
             };
         });
         const generation = this.generation;

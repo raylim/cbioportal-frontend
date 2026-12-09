@@ -174,10 +174,10 @@ function pieceMap(
     slide: WsiBlockAlignmentSlide | null,
     piece: number,
     referenceSlide: boolean
-) {
-    if (referenceSlide) return IDENTITY_AFFINE;
+): { transform: WsiAffine; dice: number } | null {
+    if (referenceSlide) return { transform: IDENTITY_AFFINE, dice: 1 };
     const fitted = slide?.pieces.find(p => p.piece === piece);
-    return fitted && fitted.dice >= MIN_PIECE_DICE ? fitted.transform : null;
+    return fitted && fitted.dice >= MIN_PIECE_DICE ? fitted : null;
 }
 
 export interface WsiPrecomputedPairMap {
@@ -185,6 +185,8 @@ export interface WsiPrecomputedPairMap {
     transform: WsiAffine;
     /** The reference piece used, or null for the whole-slide fit. */
     piece: number | null;
+    /** The lower tissue overlap (Dice) of the two slides' fits used. */
+    dice: number;
 }
 
 /**
@@ -209,6 +211,7 @@ export function precomputedPairMap(
             ? {
                   transform: composeAffine(right.global.transform, leftInverse),
                   piece: null,
+                  dice: Math.min(left.global.dice, right.global.dice),
               }
             : null;
     };
@@ -239,11 +242,12 @@ export function precomputedPairMap(
             piece.piece,
             rightKey === alignment.referenceSlideKey
         );
-        const leftInverse = toLeft && invertAffine(toLeft);
+        const leftInverse = toLeft && invertAffine(toLeft.transform);
         if (toRight && leftInverse) {
             return {
-                transform: composeAffine(toRight, leftInverse),
+                transform: composeAffine(toRight.transform, leftInverse),
                 piece: piece.piece,
+                dice: Math.min(toLeft!.dice, toRight.dice),
             };
         }
     }

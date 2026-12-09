@@ -617,6 +617,122 @@ describe('Side by side: copying annotations through the alignment', () => {
         });
     });
 
+    it('copies through the precomputed alignment, piece by piece, without point pairs', async () => {
+        const service = new TestAnnotationService([]).install();
+        const harness = await attachTestController(service, {
+            mpp: { x: 0.5, y: 0.5 },
+        });
+        cleanup.push(harness.cleanup);
+        const { controller } = harness;
+        const rect = (id: string, x: number): WsiAnnotation => ({
+            ...holedSquare,
+            id,
+            target: {
+                source: SOURCE_KEY,
+                selector: {
+                    type: 'SvgSelector',
+                    value: `<svg><polygon points="${x},100 ${x +
+                        100},100 ${x + 100},200 ${x},200" /></svg>`,
+                },
+            },
+            provenance: { source: 'manual' },
+        });
+        // One region on each of the source slide's two tissue pieces.
+        const onFirst = rect('src-a', 1000);
+        const onSecond = rect('src-b', 6000);
+        const parse = require('./wsiAnnotationGeometryUtils')
+            .parseAnnotationShape;
+        const left = stubPane(SOURCE_KEY, 8000, {
+            selectedAnnotations: [onFirst, onSecond],
+            annotationsByLayer: new Map([['Tumor', [onFirst, onSecond]]]),
+            shapeOf: (annotation: WsiAnnotation) =>
+                parse(annotation.target.selector),
+        });
+        const state = new WsiViewerState();
+        act(() => {
+            state.selectedSlide = makeSlide({ slide_key: TEST_SLIDE_KEY });
+            state.selectedMeta = makeTileMetadata({
+                dimensions: { width: 8000, height: 8000 },
+                mpp: { x: 0.5, y: 0.5 },
+            });
+        });
+        const right: WsiComparePane = { state, annotations: controller };
+        const piece = (n: number, bbox: number[], tx: number, ty: number) => ({
+            piece: n,
+            bbox,
+            transform: [1, 0, tx, 0, 1, ty],
+            dice: n === 1 ? 0.92 : 0.81,
+        });
+        // The source is the reference; the target's pieces moved apart.
+        const group = {
+            kind: 'tissue',
+            reference_slide_key: SOURCE_KEY,
+            method: 'reef-hoptimus1-coords-v1',
+            slides: {
+                [TEST_SLIDE_KEY]: {
+                    global: { transform: [1, 0, 0, 0, 1, 0], dice: 0.7 },
+                    pieces: [
+                        piece(1, [0, 0, 3000, 8000], 100, 0),
+                        piece(2, [5000, 0, 8000, 8000], -200, 40),
+                    ],
+                },
+            },
+        };
+        const compare = new WsiCompareController(
+            side => (side === 'left' ? left : right),
+            () => Promise.resolve(parseAlignmentGroups({ groups: [group] }))
+        );
+        compare.setOpen(true);
+        compare.refreshPair();
+        await act(async () => {
+            await flush();
+        });
+        expect(compare.fit).toBeNull();
+        expect(compare.transferVia).toBe('precomputed');
+        expect(compare.transferUnavailable).toBeNull();
+
+        let copied = 0;
+        await act(async () => {
+            copied = await compare.transfer({ kind: 'selected' });
+        });
+        expect(copied).toBe(2);
+        const sent = service.calls.find(call =>
+            call.path.endsWith('/annotations/batch')
+        )!.body.annotations;
+        // Each region moves with its own piece.
+        expect(sent[0].target.selector.value).toContain('1100,100');
+        expect(sent[1].target.selector.value).toContain('5800,140');
+        expect(sent[0].body.provenance).toMatchObject({
+            operation: 'transfer',
+            transferred_from: { slide_key: SOURCE_KEY, annotation_id: 'src-a' },
+            transform_model: 'precomputed',
+            alignment_method: 'reef-hoptimus1-coords-v1',
+            alignment_piece: 1,
+            alignment_dice: 0.92,
+            verified: false,
+        });
+        expect(sent[1].body.provenance).toMatchObject({
+            alignment_piece: 2,
+            alignment_dice: 0.81,
+        });
+        expect(sent[0].body.provenance).not.toHaveProperty(
+            'transform_residual_um'
+        );
+        const copy = controller.annotations.find(
+            item => item.provenance?.alignment_piece === 1
+        )!;
+        render(<WsiAnnotationPanel controller={controller} />);
+        expect(
+            screen
+                .getByTestId(`annotation-transfer-badge-${copy.id}`)
+                .getAttribute('aria-label')
+        ).toContain('automatic tissue alignment (tissue overlap 0.92)');
+
+        // Point pairs placed by hand take over from the precomputed alignment.
+        placePairs(compare, p => ({ x: p.x + 7, y: p.y }));
+        expect(compare.transferVia).toBe('points');
+    });
+
     it('copies nothing without an alignment, and Reset brings the points back', async () => {
         const { compare } = await setup();
         act(() => compare.setPanelOpen(true));

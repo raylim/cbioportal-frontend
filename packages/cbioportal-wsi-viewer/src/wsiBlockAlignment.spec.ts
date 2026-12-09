@@ -99,6 +99,8 @@ describe('precomputed block alignments', () => {
     it('maps one slide onto another through the reference, for the whole slides', () => {
         const map = precomputedPairMap(alignment, A, B)!;
         expect(map.piece).toBeNull();
+        // The lower of the two whole-slide fits' tissue overlaps.
+        expect(map.dice).toBe(0.6);
         // A (100, 50) is R (0, 0), which B's whole-slide fit leaves at (0, 0).
         expect(applyAffine(map.transform, { x: 100, y: 50 })).toEqual({
             x: 0,
@@ -152,6 +154,8 @@ describe('precomputed block alignments', () => {
             'left'
         )!;
         expect(map.piece).toBe(2);
+        // The reference fits itself; B's piece 2 overlaps 0.9.
+        expect(map.dice).toBe(0.9);
         expect(applyAffine(map.transform, { x: 5500, y: 500 })).toEqual({
             x: 5200,
             y: 520,

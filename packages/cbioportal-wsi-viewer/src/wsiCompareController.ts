@@ -2,12 +2,19 @@ import { action, computed, makeObservable, observable } from 'mobx';
 import { WsiAnnotation } from './wsiViewerTypes';
 import { WsiViewerState } from './wsiViewerState';
 import { WsiAnnotationController } from './wsiAnnotationController';
-import { WsiPoint } from './wsiAnnotationGeometryUtils';
+import {
+    shapeBounds,
+    WsiAnnotationShape,
+    WsiPoint,
+} from './wsiAnnotationGeometryUtils';
+import { WsiTransferAlignment } from './wsiAnnotationBody';
 import {
     fitAlignment,
+    invertAffine,
     mapShape,
     shapeSelectorSvg,
     WsiAlignmentFit,
+    WsiAffine,
     WsiAlignmentPair,
     WsiTransformModel,
 } from './wsiCompareTransform';
@@ -704,9 +711,19 @@ export class WsiCompareController {
         };
     }
 
+    /**
+     * How copies reach the other slide: through the point pairs placed by
+     * hand, else through the precomputed alignment of the slides' tissue;
+     * null when neither aligns them.
+     */
+    @computed get transferVia(): 'points' | 'precomputed' | null {
+        if (this.fit) return 'points';
+        return this.precomputedMap(null, 'left') ? 'precomputed' : null;
+    }
+
     /** Why copying is not possible now, or null. */
     @computed get transferUnavailable(): string | null {
-        if (!this.fit) {
+        if (!this.transferVia) {
             return 'Place at least 3 point pairs to align the slides first.';
         }
         const target = this.pane(otherSide(this.activeSide))?.annotations;
@@ -720,28 +737,87 @@ export class WsiCompareController {
     }
 
     /**
+     * The map carrying a shape from the `from` slide to the other one: the
+     * point fit, else the precomputed fit of the tissue piece under the
+     * shape's centre (pieces move independently on the glass), else the
+     * whole-slide fit.
+     */
+    private transferMap(
+        shape: WsiAnnotationShape,
+        from: WsiPaneSide
+    ): { transform: WsiAffine; alignment: WsiTransferAlignment } | null {
+        const fit = this.fit;
+        if (fit) {
+            return {
+                transform: from === 'left' ? fit.transform : fit.inverse,
+                alignment: {
+                    kind: 'points',
+                    model: fit.model,
+                    residual: fit.rms,
+                    unit: fit.unit,
+                },
+            };
+        }
+        const bounds = shapeBounds(shape);
+        const center = {
+            x: (bounds.minX + bounds.maxX) / 2,
+            y: (bounds.minY + bounds.maxY) / 2,
+        };
+        const map = this.precomputedMap(center, from);
+        const transform =
+            map &&
+            (from === 'left' ? map.transform : invertAffine(map.transform));
+        return map && transform
+            ? {
+                  transform,
+                  alignment: {
+                      kind: 'precomputed',
+                      method: this.precomputed!.method,
+                      piece: map.piece,
+                      dice: map.dice,
+                  },
+              }
+            : null;
+    }
+
+    /**
      * Copies the active pane's `scope` onto the other slide through the
      * alignment, as new annotations of the user's marked transferred and
      * unverified; one undo step there. The other pane becomes active, so
      * its Undo is at hand.
      */
     async transfer(scope: WsiTransferScope): Promise<number> {
-        const fit = this.fit;
         const from = this.activeSide;
         const to = otherSide(from);
         const source = this.pane(from)?.annotations;
         const target = this.pane(to)?.annotations;
         const fromKey = source?.currentSlideKey;
-        if (!fit || !source || !target || !fromKey || this.transferBusy) {
+        if (
+            !this.transferVia ||
+            !source ||
+            !target ||
+            !fromKey ||
+            this.transferBusy
+        ) {
             return 0;
         }
-        const transform = from === 'left' ? fit.transform : fit.inverse;
-        const items = this.transferSources(scope).map(annotation => ({
-            source: annotation,
-            svg: shapeSelectorSvg(
-                mapShape(source.shapeOf(annotation)!, transform)
-            ),
-        }));
+        const sources = this.transferSources(scope);
+        const items = sources.flatMap(annotation => {
+            const shape = source.shapeOf(annotation)!;
+            const carried = this.transferMap(shape, from);
+            return carried
+                ? [
+                      {
+                          source: annotation,
+                          svg: shapeSelectorSvg(
+                              mapShape(shape, carried.transform)
+                          ),
+                          alignment: carried.alignment,
+                      },
+                  ]
+                : [];
+        });
+        const unmapped = sources.length - items.length;
         if (!items.length) {
             action(() => {
                 this.message = 'Nothing to copy.';
@@ -753,12 +829,9 @@ export class WsiCompareController {
             this.message = null;
         })();
         try {
-            const { created, failed } = await target.addTransferred(items, {
-                slideKey: fromKey,
-                model: fit.model,
-                residual: fit.rms,
-                unit: fit.unit,
-            });
+            const result = await target.addTransferred(items, fromKey);
+            const created = result.created;
+            const failed = result.failed + unmapped;
             action(() => {
                 const n = created.length;
                 this.message = n
