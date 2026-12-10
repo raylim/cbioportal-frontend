@@ -102,6 +102,14 @@ describe('WSIViewer hideable panels', () => {
         expect(window.localStorage.getItem(WSI_NAV_COLLAPSED_KEY)).toBeNull();
     });
 
+    it("shows the host's image notice in the details sidebar", () => {
+        const notice = 'Images are for MSK use only. Please ask first.';
+        expect(
+            byTestId(makeViewer({ imageNotice: notice }), 'wsi-image-notice')
+        ).toHaveLength(1);
+        expect(byTestId(makeViewer(), 'wsi-image-notice')).toHaveLength(0);
+    });
+
     it('hides the details sidebar and its resize handle', () => {
         const viewer = makeViewer();
         act(() => viewer.hideMetadata());
@@ -207,6 +215,41 @@ describe('WSIViewer hideable panels', () => {
 
         key('.', document.createElement('input'));
         expect(byTestId(viewer, 'wsi-metadata-rail')).toHaveLength(1);
+    });
+
+    it('keeps . for the details sidebar while Annotate is on and while reviewing', () => {
+        const viewer = makeViewer({
+            annotationApiUrl: 'https://tiles.example',
+        });
+        const key = (k: string) =>
+            act(() =>
+                viewer.handlePanelKey({ key: k, target: document.body } as any)
+            );
+        const annotations = viewer.annotationController;
+        jest.spyOn(annotations, 'canEdit', 'get').mockReturnValue(true);
+        act(() => annotations.setAnnotating(true));
+        key('.');
+        expect(byTestId(viewer, 'wsi-metadata-rail')).toHaveLength(1);
+        expect(annotations.activeTool).toBeNull();
+        key('.');
+        expect(byTestId(viewer, 'wsi-metadata-rail')).toHaveLength(0);
+        // The review card open: still the sidebar.
+        act(() => annotations.setAnnotating(false));
+        action(() => {
+            annotations.reviewQueue = {
+                ids: ['a'],
+                currentId: 'a',
+                busy: false,
+                message: null,
+            };
+        })();
+        key('.');
+        expect(byTestId(viewer, 'wsi-metadata-rail')).toHaveLength(1);
+        action(() => {
+            annotations.reviewQueue = null;
+        })();
+        key('.');
+        expect(byTestId(viewer, 'wsi-metadata-rail')).toHaveLength(0);
     });
 
     it('ignores the panel keys while the host hides the viewer', () => {

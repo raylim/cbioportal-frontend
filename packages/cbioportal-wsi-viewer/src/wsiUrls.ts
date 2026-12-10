@@ -55,6 +55,22 @@ function tileServerRequestUrl(
     return `${normalizeWsiTileServerBase(tileServerBase)}${path}?${query}`;
 }
 
+/**
+ * A patient's precomputed alignments of their slides' sections:
+ * `{tileServerBase}/alignments/patient/{patient}.json?studyId=…`.
+ */
+export function buildWsiPatientAlignmentUrl(
+    tileServerBase: string,
+    studyId: string,
+    patientId: string
+): string {
+    return tileServerRequestUrl(
+        tileServerBase,
+        `alignments/patient/${encodeURIComponent(patientId)}.json`,
+        encodeQuery([['studyId', studyId]])
+    );
+}
+
 /** One tile's URL: `{tileServerBase}/tiles/zxy/{z}/{x}/{y}?{slide query}`. */
 export function buildWsiTileUrl(
     tileServerBase: string,

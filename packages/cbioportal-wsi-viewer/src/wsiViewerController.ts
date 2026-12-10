@@ -4,13 +4,18 @@ import {
     buildWsiDownloadFilename,
     buildWsiViewState,
     clampImageCoordinates,
+    backgroundBehind,
+    composeSnapshot,
     copyCurrentUrlToClipboard,
     hashUrlState,
     downloadCanvasAsJpeg,
     scheduleHashStateWrite,
     writeSelectedSlideState,
+    WsiHashState,
+    WsiHashViewport,
 } from './wsiViewStateUtils';
 import { getWsiViewerRuntime } from './wsiViewerConfig';
+import { WSI_THEME } from './wsiTheme';
 import {
     buildOsdOptions,
     createOsdMouseTracker,
@@ -87,6 +92,19 @@ export interface WsiViewerControllerHost {
     onSelectionCleared?(): void;
     onViewerOpened?(viewer: any, openSeadragon: any, slide: Slide): void;
     onViewerDestroyed?(): void;
+    /**
+     * Draws over the downloaded view what shows over the slide (the
+     * annotations); its pixels are `scale` times the viewer's.
+     */
+    drawDownloadOverlay?(
+        context: CanvasRenderingContext2D,
+        scale: number
+    ): void;
+    /**
+     * Whether this viewer keeps its slide and view in the page's `#wsi:`
+     * hash (default true). The second slide shown side by side does not.
+     */
+    ownsUrlState?: boolean;
 }
 
 type MountTimer =
@@ -221,6 +239,10 @@ export class WsiViewerController {
         this.finishInitialSlideLoad(outcome);
     }
 
+    private get ownsUrlState(): boolean {
+        return this.host.ownsUrlState !== false;
+    }
+
     dispose() {
         this.resetMount();
         this.clearTimer('writeHashTimer');
@@ -228,7 +250,7 @@ export class WsiViewerController {
         this.hierarchyAbortController = null;
         this.cancelNavigatorSchedule();
         this.destroyViewer();
-        hashUrlState.clear();
+        if (this.ownsUrlState) hashUrlState.clear();
     }
 
     private cancelNavigatorSchedule() {
@@ -259,6 +281,7 @@ export class WsiViewerController {
     }
 
     private writeHashState() {
+        if (!this.ownsUrlState) return;
         // A viewport measured in a container with no size is not a view to share or restore.
         if (!hasLaidOutContainer(this.mountedViewer)) return;
         this.writeHashTimer = scheduleHashStateWrite({
@@ -459,6 +482,7 @@ export class WsiViewerController {
             if (first) {
                 this.restoreHashViewportForNextSelection = restoreHashViewport;
                 this.initialSlideKey = first.slide.slide_key;
+                this.state.initialSlidePending = true;
                 await new Promise<void>(resolve =>
                     requestAnimationFrame(() => resolve())
                 );
@@ -546,6 +570,7 @@ export class WsiViewerController {
         sample: Sample,
         restoreHashViewport = this.restoreHashViewportForNextSelection
     ): Promise<void> {
+        this.state.initialSlidePending = false;
         if (
             this.state.selectedSlide?.slide_key === slide.slide_key &&
             this.state.selectedSample?.sample_id === sample.sample_id &&
@@ -574,7 +599,9 @@ export class WsiViewerController {
     ): Promise<void> {
         this.cancelActiveMount();
         this.state.beginSlideSelection(slide, sample);
-        writeSelectedSlideState(hashUrlState, slide.slide_key);
+        if (this.ownsUrlState) {
+            writeSelectedSlideState(hashUrlState, slide.slide_key);
+        }
         if (notifyHost) this.host.onSlideSelectionStarted?.(slide);
         this.loadingStart = Date.now();
         const seq = this.mountSeq;
@@ -584,6 +611,29 @@ export class WsiViewerController {
 
     cancelSlideSelection(): void {
         this.cancelActiveMount();
+    }
+
+    /** The slide's current view (centre and zoom), or null before it shows. */
+    currentView(): WsiHashState | null {
+        if (!hasLaidOutContainer(this.mountedViewer)) return null;
+        return buildWsiViewState({
+            selectedSlideId: this.state.selectedSlide?.slide_key,
+            osdViewer: this.mountedViewer,
+        });
+    }
+
+    /** Shows `view` (image centre and zoom) on the current slide. */
+    showView(view: WsiHashViewport): boolean {
+        const slide = this.state.selectedSlide;
+        if (!slide || !this.mountedViewer || !this.openSeadragon) return false;
+        restoreOrHomeViewport({
+            osdViewer: this.mountedViewer,
+            hashState: { slideId: slide.slide_key, ...view },
+            selectedSlideId: slide.slide_key,
+            openSeadragon: this.openSeadragon,
+            meta: this.state.selectedMeta,
+        });
+        return true;
     }
 
     restoreCurrentViewportFromHash(): void {
@@ -605,7 +655,7 @@ export class WsiViewerController {
         this.destroyViewer();
         this.state.clearSelection();
         this.host.onSelectionCleared?.();
-        hashUrlState.clear();
+        if (this.ownsUrlState) hashUrlState.clear();
     }
 
     goToCoordinates() {
@@ -649,7 +699,17 @@ export class WsiViewerController {
                 x: Math.round(center.x),
                 y: Math.round(center.y),
             });
-            downloadCanvasAsJpeg(canvas, filename);
+            const overlay = this.host.drawDownloadOverlay;
+            downloadCanvasAsJpeg(
+                composeSnapshot(
+                    canvas,
+                    overlay
+                        ? (context, scale) => overlay(context, scale)
+                        : undefined,
+                    backgroundBehind(canvas, WSI_THEME.stageBg)
+                ),
+                filename
+            );
         } catch (_) {
             // canvas tainted or not ready
         }
@@ -760,7 +820,10 @@ export class WsiViewerController {
         if (seq !== this.mountSeq) return;
         this.clearTimer('osdOpenTimer');
         this.clearTimer('selectionTimeoutTimer');
-        const hashState = restoreHashViewport ? hashUrlState.read() : null;
+        const hashState =
+            restoreHashViewport && this.ownsUrlState
+                ? hashUrlState.read()
+                : null;
         const applyInitialView = () => {
             try {
                 restoreOrHomeViewport({
@@ -791,7 +854,16 @@ export class WsiViewerController {
                 });
             });
         }
+        // Whether the view is moving (a zoom or pan animating), on the
+        // viewer element: tests wait for `data-wsi-animating="false"`
+        // instead of guessing when a zoom has settled.
+        const element = this.osdViewer?.element as HTMLElement | undefined;
+        if (element?.dataset) element.dataset.wsiAnimating = 'false';
+        this.addSlideHandler('animation-start', () => {
+            if (element?.dataset) element.dataset.wsiAnimating = 'true';
+        });
         this.addSlideHandler('animation-finish', () => {
+            if (element?.dataset) element.dataset.wsiAnimating = 'false';
             this.writeHashState();
         });
         this.addSlideHandler('update-viewport', () => this.reportViewScale());
