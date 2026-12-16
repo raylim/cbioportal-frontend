@@ -1,4 +1,8 @@
-import { compareSamplesForNavigation, fmtFileSize } from './wsiNavUtils';
+import {
+    compareSamplesForNavigation,
+    fmtFileSize,
+    stainQualifier,
+} from './wsiNavUtils';
 import { makeSample } from './wsiTestFixtures';
 
 describe('wsiNavUtils', () => {
@@ -7,6 +11,25 @@ describe('wsiNavUtils', () => {
             expect(fmtFileSize(26.2 * 1024 * 1024)).toBe('26.2 MB');
             expect(fmtFileSize(1407 * 1024 * 1024)).toBe('1.4 GB');
             expect(fmtFileSize(null)).toBe('—');
+        });
+    });
+
+    describe('stainQualifier', () => {
+        it('labels a plain H&E slide as H&E', () => {
+            expect(stainQualifier('H&E', 'H&E')).toBe('H&E');
+            expect(stainQualifier('H&E')).toBe('H&E');
+            expect(stainQualifier(null, null)).toBe('H&E');
+            expect(stainQualifier('H&E (Initial)')).toBe('H&E');
+        });
+
+        it('labels a frozen section from its group or its stain name', () => {
+            expect(stainQualifier('H&E', 'H&E (Frozen)')).toBe('Frozen H&E');
+            expect(stainQualifier('H&E (Frozen)')).toBe('Frozen H&E');
+        });
+
+        it('says recut only when the stain fields say so', () => {
+            expect(stainQualifier('H&E (Recut)')).toBe('H&E recut');
+            expect(stainQualifier('H&E', 'H&E recut')).toBe('H&E recut');
         });
     });
 

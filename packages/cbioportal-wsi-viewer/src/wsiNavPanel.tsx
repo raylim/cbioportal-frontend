@@ -1033,7 +1033,7 @@ function SlideItem({
     const rawGroup = (slide.stain_group || '').toLowerCase();
     const stainText =
         isHE && (rawGroup === '' || rawGroup.startsWith('h&e'))
-            ? stainQualifier(slide.stain_group)
+            ? stainQualifier(slide.stain_group, slide.stain_name)
             : stainLabel;
     // Every slide reads the same way: its block as the title and its stain beneath.
     const primaryLabel = blockLabel || stainText || 'Slide';

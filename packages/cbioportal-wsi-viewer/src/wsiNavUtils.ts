@@ -96,9 +96,15 @@ export function decodeBlockCode(
     return BLOCK_CODE_MAP[m[1]] || null;
 }
 
-export function stainQualifier(group: string | null | undefined): string {
-    const g = (group || '').toLowerCase();
-    if (g.includes('frozen')) return 'frozen';
-    if (g.includes('initial')) return 'H&E';
-    return 'H&E recut';
+/** The H&E kind an H&E slide's stain fields name: frozen section, recut, or
+ *  plain H&E. The stain group is the 4-class facet ('H&E', 'IHC', ...), so the
+ *  kind, when known, comes from the stain name, e.g. 'H&E (Frozen)'. */
+export function stainQualifier(
+    group: string | null | undefined,
+    name?: string | null
+): string {
+    const text = `${group || ''} ${name || ''}`.toLowerCase();
+    if (text.includes('frozen')) return 'Frozen H&E';
+    if (text.includes('recut')) return 'H&E recut';
+    return 'H&E';
 }
