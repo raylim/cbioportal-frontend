@@ -4,6 +4,7 @@ import _ from 'lodash';
 import {
     formatDate,
     getAttributeValue,
+    ITimelineConfig,
     ITrackEventConfig,
     renderStack,
     renderSuperscript,
@@ -26,7 +27,6 @@ import {
     getSortedSampleInfo,
 } from 'pages/patientView/timeline/TimelineWrapperUtils';
 import { ISampleMetaDeta } from 'pages/patientView/timeline/TimelineWrapper';
-import { ClinicalEventTypeExtension } from 'pages/patientView/timeline/clinicalEventTypeExtension';
 import { PatientViewPageTabs } from 'pages/patientView/PatientViewPageTabIds';
 
 /*
@@ -61,6 +61,8 @@ export const PATHOLOGY_SLIDES_EVENT_TYPE = 'PATHOLOGY SLIDES';
  * both a clinical event and a timeline item's event.
  */
 export interface PathologySlideEvent {
+    studyId: string;
+    patientId: string;
     attributes: Array<{ key: string; value: string }>;
     startNumberOfDaysSinceDiagnosis?: number;
 }
@@ -134,19 +136,12 @@ export function patientSamplesOf(
 
 const SLIDES_TAB_PATH = `/patient/${PatientViewPageTabs.WSIHESlides}`;
 
-/** The patient view whose Pathology Slides tab slide links open. */
-export interface PathologySlidesPatient {
-    studyId: string;
-    patientId: string;
-}
-
 /**
- * The event's LINKOUT when it opens this patient's Pathology Slides tab:
- * its studyId and caseId must name the patient. Anything else is not linked.
+ * The event's LINKOUT when it opens its own patient's Pathology Slides tab:
+ * its studyId and caseId must name that patient. Anything else is not linked.
  */
 export function pathologySlideOpenPath(
-    event: PathologySlideEvent,
-    patient: PathologySlidesPatient
+    event: PathologySlideEvent
 ): string | undefined {
     const linkout = attribute(event, 'LINKOUT');
     const prefix = `${SLIDES_TAB_PATH}?`;
@@ -154,8 +149,8 @@ export function pathologySlideOpenPath(
         return undefined;
     }
     const query = new URLSearchParams(linkout.slice(prefix.length));
-    return query.get('studyId') === patient.studyId &&
-        query.get('caseId') === patient.patientId
+    return query.get('studyId') === event.studyId &&
+        query.get('caseId') === event.patientId
         ? linkout
         : undefined;
 }
@@ -172,19 +167,18 @@ export interface PathologySlideOpenLink {
 }
 
 /**
- * The event's link to this patient's Pathology Slides tab, or undefined when
+ * The event's link to its patient's Pathology Slides tab, or undefined when
  * its LINKOUT does not open that tab or a known zero viewable count leaves
  * nothing to open. Used by the timeline tooltip and the Clinical Data table.
  */
 export function pathologySlideOpenLink(
     event: PathologySlideEvent,
-    patient: PathologySlidesPatient,
     isPatientSample: IsPatientSample
 ): PathologySlideOpenLink | undefined {
     if (countAttribute(event, 'IMAGE_COUNT') === 0) {
         return undefined;
     }
-    const path = pathologySlideOpenPath(event, patient);
+    const path = pathologySlideOpenPath(event);
     if (!path) {
         return undefined;
     }
@@ -280,8 +274,7 @@ function slideCountLine(
 export function buildPathologySlideTooltipContent(
     event: PathologySlideEvent,
     sampleTimelines: WsiSampleTimelineMap,
-    isPatientSample: IsPatientSample,
-    patient: PathologySlidesPatient
+    isPatientSample: IsPatientSample
 ): PathologySlideTooltipContent {
     const sampleId = pathologySlideSampleId(event, isPatientSample);
     const match = sampleId
@@ -351,7 +344,7 @@ export function buildPathologySlideTooltipContent(
         title,
         lines,
         footnote,
-        open: pathologySlideOpenLink(event, patient, isPatientSample),
+        open: pathologySlideOpenLink(event, isPatientSample),
     };
 }
 
@@ -499,13 +492,11 @@ export const PathologySlideTooltip: React.FunctionComponent<{
     event: PathologySlideEvent;
     sampleTimelines: WsiSampleTimelineMap;
     isPatientSample: IsPatientSample;
-    patient: PathologySlidesPatient;
-}> = function({ event, sampleTimelines, isPatientSample, patient }) {
+}> = function({ event, sampleTimelines, isPatientSample }) {
     const content = buildPathologySlideTooltipContent(
         event,
         sampleTimelines,
-        isPatientSample,
-        patient
+        isPatientSample
     );
     return (
         <div data-test="pathology-slide-tooltip">
@@ -588,13 +579,12 @@ export function sortPathologyStainTracks(
  * PATHOLOGY SLIDES track, split into one row per stain (SUBTYPE) by the
  * timeline's track structure. Events are drawn with the SampleManager's
  * numbered, colored sample markers (see pathologySlideGroupMarker), with a
- * count when several share a day. Tooltips link to `patient`'s Pathology
+ * count when several share a day. Tooltips link to the patient's Pathology
  * Slides tab.
  */
 export function pathologySlidesTrackConfig(
     caseMetaData: ISampleMetaDeta,
-    clinicalEvents: ClinicalEvent[] | undefined,
-    patient: PathologySlidesPatient
+    clinicalEvents: ClinicalEvent[]
 ): ITrackEventConfig {
     return {
         trackTypeMatch: new RegExp(`^${PATHOLOGY_SLIDES_EVENT_TYPE}$`, 'i'),
@@ -639,7 +629,6 @@ export function pathologySlidesTrackConfig(
                         event={e.event}
                         sampleTimelines={sampleTimelines}
                         isPatientSample={isPatientSample}
-                        patient={patient}
                     />
                 );
 
@@ -653,22 +642,44 @@ export function pathologySlidesTrackConfig(
     };
 }
 
-/** A PATHOLOGY SLIDES row's LINKOUT cell: "Open slides" when it links. */
-function renderPathologySlidesTableCell(
-    column: string,
-    row: string[],
-    header: string[],
-    patient: PathologySlidesPatient,
-    isPatientSample: IsPatientSample
-): JSX.Element | undefined {
-    if (column.toUpperCase() !== 'LINKOUT') {
-        return undefined;
-    }
-    const link = pathologySlideOpenLink(
-        { attributes: header.map((key, i) => ({ key, value: row[i] })) },
-        patient,
-        isPatientSample
+/**
+ * Adds the PATHOLOGY SLIDES track to a timeline config: after Sequencing, one
+ * row per stain (see pathologySlidesTrackConfig). Apply it after any
+ * portal-specific config, which can replace the sort order and track
+ * structures.
+ */
+export function configurePathologySlidesTimeline(
+    baseConfig: ITimelineConfig,
+    caseMetaData: ISampleMetaDeta,
+    clinicalEvents: ClinicalEvent[]
+) {
+    const sortOrder = [...(baseConfig.sortOrder || [])];
+    const sequencing = sortOrder.indexOf('Sequencing');
+    sortOrder.splice(
+        sequencing < 0 ? sortOrder.length : sequencing + 1,
+        0,
+        'Pathology Slides'
     );
+    baseConfig.sortOrder = sortOrder;
+    baseConfig.trackStructures = [
+        ...(baseConfig.trackStructures || []),
+        [PATHOLOGY_SLIDES_EVENT_TYPE, 'SUBTYPE'],
+    ];
+    baseConfig.trackEventRenderers = [
+        ...(baseConfig.trackEventRenderers || []),
+        pathologySlidesTrackConfig(caseMetaData, clinicalEvents),
+    ];
+}
+
+/**
+ * The "Open slides" link for the LINKOUT cell of a PATHOLOGY SLIDES row, or
+ * undefined when the row does not link to its patient's Pathology Slides tab.
+ * The sample is named as the row states it.
+ */
+export function renderPathologySlidesLinkout(
+    event: PathologySlideEvent
+): JSX.Element | undefined {
+    const link = pathologySlideOpenLink(event, () => true);
     return link ? (
         <Link to={link.path} aria-label={link.label}>
             Open slides
@@ -676,34 +687,4 @@ function renderPathologySlidesTableCell(
     ) : (
         undefined
     );
-}
-
-/**
- * How the patient view draws PATHOLOGY SLIDES events when it shows the
- * patient's Pathology Slides tab: the timeline track (after Sequencing, one
- * row per stain, see pathologySlidesTrackConfig) and the Clinical Data
- * table's LINKOUT as an "Open slides" link. Without the tab the events keep
- * the generic track and table.
- */
-export function pathologySlidesEventTypeExtension(
-    patient: PathologySlidesPatient,
-    sampleIds: string[]
-): ClinicalEventTypeExtension {
-    const isPatientSample: IsPatientSample = sampleId =>
-        sampleIds.includes(sampleId);
-    return {
-        eventType: PATHOLOGY_SLIDES_EVENT_TYPE,
-        sortOrder: { label: 'Pathology Slides', after: 'Sequencing' },
-        trackStructure: ['SUBTYPE'],
-        trackEventConfig: (caseMetaData, events) =>
-            pathologySlidesTrackConfig(caseMetaData, events, patient),
-        renderTableCell: (column, row, header) =>
-            renderPathologySlidesTableCell(
-                column,
-                row,
-                header,
-                patient,
-                isPatientSample
-            ),
-    };
 }

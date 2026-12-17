@@ -1455,6 +1455,24 @@ describe('WSIViewer — loadHierarchy', () => {
         assert.equal(inst.viewerState.hierarchy?.patient_id, 'P-XYZ');
     });
 
+    it('shows an error when the patient has no slides', async () => {
+        mockFetchPatientHierarchy.mockResolvedValue({
+            patient_id: 'P-1',
+            samples: [],
+        });
+        const { renderer } = renderViewer();
+        await act(async () => {});
+
+        const alert = renderer.root.findByProps({
+            'data-testid': 'wsi-no-slides-error',
+        });
+        assert.equal(alert.props.role, 'alert');
+        assert.include(
+            alert.findByType('span').props.children,
+            'no pathology slides were found for this patient'
+        );
+    });
+
     it('clears previous hierarchy and error before re-fetching', async () => {
         // First: put instance into an error state
         setFetchMock(jest.fn().mockRejectedValue(new Error('first error')));

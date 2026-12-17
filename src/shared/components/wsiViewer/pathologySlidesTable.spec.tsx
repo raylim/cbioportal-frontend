@@ -5,22 +5,21 @@ import React from 'react';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { ClinicalEvent } from 'cbioportal-ts-api-client';
+import { getServerConfig } from 'config/config';
 import ClinicalEventsTables from 'pages/patientView/timeline/ClinicalEventsTables';
-import { pathologySlidesEventTypeExtension } from './pathologySlidesTimeline';
 
 // The router types predate React children props.
 const TestRouter = MemoryRouter as React.ComponentType<
     React.PropsWithChildren<{}>
 >;
 
-jest.mock('config/config', () => ({
-    getServerConfig: () => ({ skin_hide_download_controls: 'show' }),
-}));
+jest.mock('config/config', () => {
+    const config = { skin_hide_download_controls: 'show' };
+    return { getServerConfig: () => config };
+});
 
 const SLIDES_PATH =
     '/patient/wsiHESlides?studyId=study&caseId=P-1&sampleId=P-1-T01';
-
-const PATIENT = { studyId: 'study', patientId: 'P-1' };
 
 function event(
     eventType: string,
@@ -45,21 +44,13 @@ function event(
     } as unknown) as ClinicalEvent;
 }
 
-function renderTables(events: ClinicalEvent[], linkPathologySlides: boolean) {
+function renderTables(events: ClinicalEvent[], tileServer: boolean) {
+    getServerConfig().wsi_tile_server_url = tileServer
+        ? 'https://tiles.example.org'
+        : null;
     return render(
         <TestRouter>
-            <ClinicalEventsTables
-                clinicalEvents={events}
-                eventTypeExtensions={
-                    linkPathologySlides
-                        ? [
-                              pathologySlidesEventTypeExtension(PATIENT, [
-                                  'P-1-T01',
-                              ]),
-                          ]
-                        : undefined
-                }
-            />
+            <ClinicalEventsTables clinicalEvents={events} />
         </TestRouter>
     );
 }
@@ -151,7 +142,7 @@ describe('PATHOLOGY SLIDES in the Clinical Data tab', () => {
         expect(screen.getByText(SLIDES_PATH)).toBeTruthy();
     });
 
-    it('keeps the generic table without a Pathology Slides tab', () => {
+    it('keeps the generic table without a tile server', () => {
         renderTables([event('PATHOLOGY SLIDES', SLIDES_PATH)], false);
 
         expect(screen.queryByText('Open slides')).toBeNull();
