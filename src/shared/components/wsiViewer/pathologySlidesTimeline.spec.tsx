@@ -13,18 +13,18 @@ import {
 import { ClinicalEvent } from 'cbioportal-ts-api-client';
 import SampleManager from 'pages/patientView/SampleManager';
 import {
-    applyEventTypeExtensions,
     buildBaseConfig,
     sortTracks,
 } from 'pages/patientView/timeline/timeline_helpers';
 import {
+    configurePathologySlidesTimeline,
     pathologySlideGroupMarker,
     pathologySlideMarkerSample,
-    pathologySlidesEventTypeExtension,
-    PathologySlidesPatient,
     UNMATCHED_MARKER_COLOR,
 } from './pathologySlidesTimeline';
 import { ISampleMetaDeta } from 'pages/patientView/timeline/TimelineWrapper';
+
+const PATIENT = { studyId: 'study_1', patientId: 'PATIENT-1' };
 
 function event(
     eventType: string,
@@ -32,6 +32,7 @@ function event(
     attributes: Record<string, string>
 ): ClinicalEvent {
     return {
+        ...PATIENT,
         eventType,
         startNumberOfDaysSinceDiagnosis: days,
         attributes: Object.entries(attributes).map(([key, value]) => ({
@@ -57,10 +58,6 @@ function slidesValue(): string | null | undefined {
     return header ? header.nextElementSibling?.textContent : undefined;
 }
 
-const PATIENT: PathologySlidesPatient = {
-    studyId: 'study_1',
-    patientId: 'PATIENT-1',
-};
 const SAMPLE = 'PATIENT-1-S2';
 const OTHER_SAMPLE = 'PATIENT-1-S1';
 /** A LINKOUT to the patient's Pathology Slides tab, scoped to the slides. */
@@ -136,12 +133,8 @@ const SEQUENCING = event('Sequencing', 962, { SAMPLE_ID: SAMPLE });
 
 function configuredTracks(slides: ClinicalEvent[]) {
     const data = [...slides, SEQUENCING];
-    const config = applyEventTypeExtensions(
-        buildBaseConfig({} as SampleManager, CASE_META),
-        [pathologySlidesEventTypeExtension(PATIENT, [SAMPLE, OTHER_SAMPLE])],
-        CASE_META,
-        data
-    );
+    const config = buildBaseConfig({} as SampleManager, CASE_META);
+    configurePathologySlidesTimeline(config, CASE_META, data);
     const tracks = sortTracks(config, data);
     configureTracks(tracks, config);
     return tracks;

@@ -3,15 +3,12 @@
  */
 import * as React from 'react';
 import { render } from '@testing-library/react';
-import {
-    TimelineStore,
-    TimelineTrackSpecification,
-} from 'cbioportal-clinical-timeline';
+import { TimelineStore } from 'cbioportal-clinical-timeline';
 import { ClinicalEvent } from 'cbioportal-ts-api-client';
 import SampleManager from 'pages/patientView/SampleManager';
 import PatientViewMutationsDataStore from '../mutation/PatientViewMutationsDataStore';
+import { getServerConfig } from 'config/config';
 import TimelineWrapper from './TimelineWrapper';
-import { ClinicalEventTypeExtension } from './clinicalEventTypeExtension';
 
 const mockTimeline = jest.fn((_props: { store: TimelineStore }) => null);
 
@@ -19,6 +16,11 @@ jest.mock('cbioportal-clinical-timeline', () => ({
     ...jest.requireActual('cbioportal-clinical-timeline'),
     Timeline: (props: { store: TimelineStore }) => mockTimeline(props),
 }));
+
+jest.mock('config/config', () => {
+    const config = {};
+    return { getServerConfig: () => config };
+});
 
 const SAMPLE = 'PATIENT-1-S1';
 
@@ -40,26 +42,11 @@ function event(
 
 const DATA = [
     event('Status', 5, { STATUS: 'Alive' }),
-    event('Imaging', 920, { SUBTYPE: 'CT', SAMPLE_ID: SAMPLE }),
+    event('Pathology Slides', 920, { SUBTYPE: 'H&E', SAMPLE_ID: SAMPLE }),
     event('Sequencing', 962, { SAMPLE_ID: SAMPLE }),
 ];
 
-const renderTooltip = () => null;
-const trackEventConfig = jest.fn(() => ({
-    trackTypeMatch: /^IMAGING$/i,
-    configureTrack: (track: TimelineTrackSpecification) => {
-        (track.tracks || []).forEach(t => (t.renderTooltip = renderTooltip));
-    },
-}));
-
-const IMAGING: ClinicalEventTypeExtension = {
-    eventType: 'Imaging',
-    sortOrder: { label: 'Imaging', after: 'Sequencing' },
-    trackStructure: ['SUBTYPE'],
-    trackEventConfig,
-};
-
-function renderTracks(extensions?: ClinicalEventTypeExtension[]) {
+function renderTracks() {
     render(
         <TimelineWrapper
             dataStore={{} as PatientViewMutationsDataStore}
@@ -73,7 +60,6 @@ function renderTracks(extensions?: ClinicalEventTypeExtension[]) {
             width={1000}
             samples={[]}
             mutationProfileId="study_1_mutations"
-            eventTypeExtensions={extensions}
         />
     );
     const props =
@@ -81,44 +67,41 @@ function renderTracks(extensions?: ClinicalEventTypeExtension[]) {
     return props.store.data.map(d => d.track);
 }
 
-describe('TimelineWrapper event type extensions', () => {
+describe('TimelineWrapper PATHOLOGY SLIDES track', () => {
     beforeEach(() => {
         mockTimeline.mockClear();
-        trackEventConfig.mockClear();
+        getServerConfig().wsi_tile_server_url = 'https://tiles.example.org';
     });
 
-    it("places, splits and renders an extension's track", () => {
-        const tracks = renderTracks([IMAGING]);
+    function expectSlidesTrack() {
+        const tracks = renderTracks();
         const types = tracks.map(t => t.type);
-
-        expect(types.indexOf('IMAGING')).toBe(types.indexOf('SEQUENCING') + 1);
-        const ct = tracks.find(t => t.type === 'CT')!;
-        expect(ct.renderTooltip).toBe(renderTooltip);
-        expect(trackEventConfig).toHaveBeenCalledWith(
-            expect.objectContaining({ label: { [SAMPLE]: '1' } }),
-            DATA
+        expect(types.indexOf('PATHOLOGY SLIDES')).toBe(
+            types.indexOf('SEQUENCING') + 1
         );
+        expect(tracks.find(t => t.type === 'H&E')!.renderTooltip).toBeDefined();
+    }
+
+    it('follows Sequencing with one row per stain', () => {
+        expectSlidesTrack();
     });
 
-    it('keeps the position and rows on a GENIE BPC page, whose config replaces the defaults', () => {
+    it('is the same on a GENIE BPC page, whose config replaces the defaults', () => {
         window.history.pushState({}, '', '/patient?studyId=genie_bpc_test');
         try {
-            const types = renderTracks([IMAGING]).map(t => t.type);
-            expect(types.indexOf('IMAGING')).toBe(
-                types.indexOf('SEQUENCING') + 1
-            );
-            expect(types).toContain('CT');
+            expectSlidesTrack();
         } finally {
             window.history.pushState({}, '', '/');
         }
     });
 
-    it('draws the generic track without extensions', () => {
+    it('is the generic track without a tile server', () => {
+        getServerConfig().wsi_tile_server_url = null;
         const tracks = renderTracks();
 
-        expect(tracks.find(t => t.type === 'CT')).toBeUndefined();
-        expect(tracks.find(t => t.type === 'IMAGING')!.renderTooltip).toBe(
-            undefined
-        );
+        expect(tracks.find(t => t.type === 'H&E')).toBeUndefined();
+        expect(
+            tracks.find(t => t.type === 'PATHOLOGY SLIDES')!.renderTooltip
+        ).toBeUndefined();
     });
 });

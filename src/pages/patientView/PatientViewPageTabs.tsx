@@ -48,7 +48,6 @@ import PatientWsiSlidesTab from 'pages/patientView/PatientWsiSlidesTab';
 import { capWsiViewerHeight } from 'cbioportal-wsi-viewer';
 import { PatientViewPageTabs } from './PatientViewPageTabIds';
 import { WsiPatientClinicalData } from 'shared/components/wsiViewer/wsiClinicalRows';
-import { pathologySlidesEventTypeExtension } from 'shared/components/wsiViewer/pathologySlidesTimeline';
 import { PatientViewPageStore } from './clinicalInformation/PatientViewPageStore';
 import ImmuneSignatureTab from './immuneSignature/ImmuneSignatureTab';
 
@@ -166,23 +165,6 @@ export function tabs(
     urlWrapper: PatientViewUrlWrapper
 ) {
     const tabs: JSX.Element[] = [];
-    const tileServerUrl = getServerConfig().wsi_tile_server_url;
-    const showPathologySlides = !!(
-        tileServerUrl && pageComponent.shouldShowPathologySlides
-    );
-    // With the Pathology Slides tab, its slide events link to it from the
-    // timeline and the Clinical Data tab.
-    const eventTypeExtensions = showPathologySlides
-        ? [
-              pathologySlidesEventTypeExtension(
-                  {
-                      studyId: pageComponent.patientViewPageStore.studyId,
-                      patientId: pageComponent.patientViewPageStore.patientId,
-                  },
-                  pageComponent.patientViewPageStore.sampleIds
-              ),
-          ]
-        : undefined;
     tabs.push(
         <MSKTab key={0} id={PatientViewPageTabs.Summary} linkText="Summary">
             <LoadingIndicator
@@ -203,10 +185,6 @@ export function tabs(
                             }}
                         >
                             <TimelineWrapper
-                                // The timeline reads its extensions when it
-                                // mounts; the slides tab can be decided later.
-                                key={showPathologySlides ? 'slides' : 'events'}
-                                eventTypeExtensions={eventTypeExtensions}
                                 dataStore={
                                     pageComponent.patientViewMutationDataStore
                                 }
@@ -666,13 +644,13 @@ export function tabs(
                     clinicalEvents={
                         pageComponent.patientViewPageStore.clinicalEvents.result
                     }
-                    eventTypeExtensions={eventTypeExtensions}
                 />
             )}
         </MSKTab>
     );
 
-    if (tileServerUrl && showPathologySlides) {
+    const tileServerUrl = getServerConfig().wsi_tile_server_url;
+    if (tileServerUrl && pageComponent.shouldShowPathologySlides) {
         tabs.push(
             <MSKTab
                 key={6}

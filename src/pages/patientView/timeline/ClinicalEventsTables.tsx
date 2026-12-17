@@ -5,23 +5,47 @@ import LazyMobXTable from 'shared/components/lazyMobXTable/LazyMobXTable';
 import _ from 'lodash';
 import { DownloadControlOption } from 'cbioportal-frontend-commons';
 import { getServerConfig } from 'config/config';
+import { isWsiTileServerConfigured } from 'shared/lib/ResourcePolicy';
 import {
-    ClinicalEventTypeExtension,
-    extensionFor,
-} from './clinicalEventTypeExtension';
+    PATHOLOGY_SLIDES_EVENT_TYPE,
+    renderPathologySlidesLinkout,
+} from 'shared/components/wsiViewer/pathologySlidesTimeline';
 
 class EventsTable extends LazyMobXTable<{}> {}
 
-function makeColumns(
-    data: string[][],
-    extension: ClinicalEventTypeExtension | undefined
-) {
+/** Renders a row's LINKOUT; undefined shows it as text. */
+type LinkoutRenderer = (
+    header: string[],
+    row: string[]
+) => JSX.Element | undefined;
+
+/** The LINKOUT renderer for an event type's table, if it has one. */
+function linkoutRenderer(
+    eventType: string,
+    { studyId, patientId }: ClinicalEvent
+): LinkoutRenderer | undefined {
+    if (
+        eventType.toUpperCase() !== PATHOLOGY_SLIDES_EVENT_TYPE ||
+        !isWsiTileServerConfigured()
+    ) {
+        return undefined;
+    }
+    return (header, row) =>
+        renderPathologySlidesLinkout({
+            studyId,
+            patientId,
+            attributes: header.map((key, i) => ({ key, value: row[i] })),
+        });
+}
+
+function makeColumns(data: string[][], renderLinkout?: LinkoutRenderer) {
     const header = data[0];
     return header.map((item, i: number) => {
+        const isLinkout = item.toUpperCase() === 'LINKOUT';
         return {
             name: item,
             render: (data: string[]) =>
-                extension?.renderTableCell?.(item, data, header) ?? (
+                (isLinkout && renderLinkout?.(header, data)) || (
                     <span>{data[i]}</span>
                 ),
             download: (data: string[]) => data[i],
@@ -41,9 +65,7 @@ function makeColumns(
 
 const ClinicalEventsTables: React.FunctionComponent<{
     clinicalEvents: ClinicalEvent[];
-    /** Event types whose tables the features that own them render. */
-    eventTypeExtensions?: ClinicalEventTypeExtension[];
-}> = function({ clinicalEvents, eventTypeExtensions }) {
+}> = function({ clinicalEvents }) {
     const data = groupTimelineData(clinicalEvents);
 
     return (
@@ -81,7 +103,7 @@ const ClinicalEventsTables: React.FunctionComponent<{
                             data={cleanedDataCategory.slice(1)}
                             columns={makeColumns(
                                 cleanedDataCategory,
-                                extensionFor(eventTypeExtensions, key)
+                                linkoutRenderer(key, clinicalEvents[0])
                             )}
                             showPagination={false}
                             showColumnVisibility={false}
