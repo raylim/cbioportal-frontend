@@ -1649,7 +1649,8 @@ export default class WSIViewer extends React.Component<WsiViewerProps, {}> {
                                 </button>
                             </div>
                         )}
-                    {this.viewerState.spinnerVisible && selectedSlide && (
+                    {((this.viewerState.spinnerVisible && selectedSlide) ||
+                        this.viewerState.initialSlidePending) && (
                         <div
                             data-testid="wsi-loading-spinner"
                             style={{
@@ -1721,6 +1722,7 @@ export default class WSIViewer extends React.Component<WsiViewerProps, {}> {
                         </div>
                     )}
                     {!selectedSlide &&
+                        !this.viewerState.initialSlidePending &&
                         (hierarchySlides(hierarchy).length === 0 ? (
                             <div
                                 role="alert"
