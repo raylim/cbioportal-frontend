@@ -1842,7 +1842,8 @@ export default class WSIViewer extends React.Component<WsiViewerProps, {}> {
                                 </button>
                             </div>
                         )}
-                    {this.viewerState.spinnerVisible && selectedSlide && (
+                    {((this.viewerState.spinnerVisible && selectedSlide) ||
+                        this.viewerState.initialSlidePending) && (
                         <div
                             data-testid="wsi-loading-spinner"
                             style={{
@@ -1913,7 +1914,7 @@ export default class WSIViewer extends React.Component<WsiViewerProps, {}> {
                             )}
                         </div>
                     )}
-                    {!selectedSlide && (
+                    {!selectedSlide && !this.viewerState.initialSlidePending && (
                         <div style={overlayStyle}>
                             <span style={{ color: C.muted, fontSize: 13 }}>
                                 No viewable slides for this patient
