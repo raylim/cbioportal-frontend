@@ -28,6 +28,7 @@ import {
     getOrderedServableSlidesForSampleReadOnly,
     getServableSlideIdsForPathologyFilterReadOnly,
     matchesMatchFilter,
+    hierarchySlides,
     matchesWsiStainFilter,
     normalizeMatchLevel,
     sampleHasServableSlide,
@@ -1719,13 +1720,25 @@ export default class WSIViewer extends React.Component<WsiViewerProps, {}> {
                             )}
                         </div>
                     )}
-                    {!selectedSlide && (
-                        <div style={overlayStyle}>
-                            <span style={{ color: C.muted, fontSize: 13 }}>
-                                No viewable slides for this patient
-                            </span>
-                        </div>
-                    )}
+                    {!selectedSlide &&
+                        (hierarchySlides(hierarchy).length === 0 ? (
+                            <div
+                                role="alert"
+                                data-testid="wsi-no-slides-error"
+                                style={overlayStyle}
+                            >
+                                <span style={{ color: '#c00' }}>
+                                    Error: no pathology slides were found for
+                                    this patient
+                                </span>
+                            </div>
+                        ) : (
+                            <div style={overlayStyle}>
+                                <span style={{ color: C.muted, fontSize: 13 }}>
+                                    No viewable slides for this patient
+                                </span>
+                            </div>
+                        ))}
                     {this.viewerState.tilesReady && (
                         <ViewerStatusBar
                             viewer={this.viewerState}

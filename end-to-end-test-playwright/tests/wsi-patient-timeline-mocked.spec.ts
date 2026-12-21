@@ -234,7 +234,8 @@ const samples = [SAMPLE_ID, LATER_SAMPLE_ID].map(sampleId => ({
 async function installPatientPageMocks(
     page: Page,
     accessRequests: string[],
-    tileServerRequests: TileServerRequest[]
+    tileServerRequests: TileServerRequest[],
+    patientSlideRows = slideRows
 ) {
     // Registered first, so the specific routes below take precedence.
     await page.route('**/api/**', route => {
@@ -262,7 +263,7 @@ async function installPatientPageMocks(
     await installFoundationMocks(page, {
         accessRequests,
         tileServerRequests,
-        slideRows,
+        slideRows: patientSlideRows,
     });
     await page.route(
         new RegExp(
@@ -451,5 +452,38 @@ test.describe('WSI patient timeline pathology slide links', () => {
             OTHER_PART_KEY
         );
         expect(accessRequests).toEqual([]);
+    });
+
+    test('a link for a patient without slides opens an error in the Pathology Slides tab', async ({
+        page,
+    }) => {
+        const tileServerRequests: TileServerRequest[] = [];
+        await installPatientPageMocks(page, [], tileServerRequests, []);
+        await page.goto(
+            `/patient/summary?studyId=${STUDY_ID}&caseId=${PATIENT_ID}`
+        );
+
+        const tooltip = await hoverPathologyEvent(
+            page,
+            'Pathology slides · H&E · Block-matched'
+        );
+        const link = tooltip.getByRole('link', {
+            name: `Open slides (H&E, ${SAMPLE_ID})`,
+        });
+        const linkBox = await link.boundingBox();
+        await page.mouse.move(
+            linkBox!.x + linkBox!.width / 2,
+            linkBox!.y + linkBox!.height / 2
+        );
+        await link.click();
+
+        await expect(page).toHaveURL(/\/patient\/wsiHESlides\?/);
+        await expect(page.getByTestId('wsi-no-slides-error')).toContainText(
+            'no pathology slides were found for this patient',
+            {
+                timeout: 30000,
+            }
+        );
+        expect(tileServerRequests).toEqual([]);
     });
 });
