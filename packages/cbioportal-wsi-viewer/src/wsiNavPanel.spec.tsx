@@ -172,6 +172,53 @@ describe('WsiNavPanel', () => {
         expect(tooltipText).toContain('Stain: H&E');
     });
 
+    it('names an IHC slide without an antibody "IHC – unknown antibody"', () => {
+        const key = '0123456789ac';
+        const sample = makeSample('S-1', [
+            makeSlide({
+                slide_key: key,
+                stain_kind: 'ihc',
+                stain_group: 'IHC',
+                stain_name: 'IHC',
+            }),
+        ]);
+
+        const renderer = TestRenderer.create(
+            <WsiNavPanel
+                hierarchy={makeHierarchy([sample])}
+                selectedSlide={null}
+                stainFilter="all"
+                onFilterChange={() => {}}
+                onSelectSlide={() => {}}
+                {...navContext}
+            />
+        );
+
+        const item = renderer.root.findByProps({
+            'data-testid': `wsi-slide-item-${key}`,
+        });
+        const tooltip = renderer.root
+            .findAllByType(DefaultTooltip)
+            .find(
+                node =>
+                    node.findAll(
+                        child =>
+                            child.props['data-testid'] ===
+                            `wsi-slide-item-${key}`
+                    ).length
+            )!;
+        // The stain line under the block title (tooltips aren't rendered in the tree).
+        expect(item).toBeTruthy();
+        expect(flattenRenderedText(renderer.toJSON())).toContain(
+            'IHC – unknown antibody'
+        );
+        expect(
+            flattenRenderedText(
+                TestRenderer.create(tooltip.props.overlay).toJSON()
+            )
+        ).toContain('Stain: IHC – unknown antibody');
+    });
+
     it('draws no stain color bar on a slide item', () => {
         const key = '0123456789ab';
         const sample = makeSample('S-1', [makeSlide({ slide_key: key })]);

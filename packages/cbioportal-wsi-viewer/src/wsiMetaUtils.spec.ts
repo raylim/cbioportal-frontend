@@ -81,6 +81,26 @@ describe('buildSampleUrl', () => {
 });
 
 describe('buildPathRows', () => {
+    it('names an IHC slide without an antibody "IHC – unknown antibody"', () => {
+        const stainRow = (stain_name: string) =>
+            buildPathRows(
+                placedSlide('BLOCK', {
+                    stain_kind: 'ihc',
+                    stain_group: 'IHC',
+                    stain_name,
+                }),
+                sample,
+                'P-1',
+                'study-1'
+            ).find(row => row.label === 'Stain')!;
+
+        expect(stainRow('IHC').value).toBe('IHC – unknown antibody');
+        expect(stainRow('IHC').valueTip).toContain(
+            'Stain: antibody not recorded.'
+        );
+        expect(stainRow('Ki-67 (MIB-1)').value).toBe('IHC — Ki-67 (MIB-1)');
+    });
+
     it.each([
         ['BLOCK', 'Block-matched'],
         ['PART', 'Part-matched'],

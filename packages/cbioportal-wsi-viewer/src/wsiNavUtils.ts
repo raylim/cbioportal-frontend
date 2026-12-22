@@ -1,4 +1,4 @@
-import { Sample, UNMATCHED_SAMPLE_ID } from './wsiViewerTypes';
+import { Sample, Slide, UNMATCHED_SAMPLE_ID } from './wsiViewerTypes';
 
 /**
  * Orders samples for the slide list: matched samples in hierarchy order (as
@@ -18,6 +18,21 @@ export function cleanStain(name: string): string {
         .replace(/\b(stain|slide|section)\b/gi, '')
         .replace(/\s+/g, ' ')
         .trim();
+}
+
+/** Shown for an IHC slide whose stain names no antibody. */
+export const IHC_UNKNOWN_ANTIBODY = 'IHC – unknown antibody';
+
+/**
+ * Whether an IHC slide's stain names no antibody: its name is empty or only
+ * the group, "IHC". Fallback IHC slides are recorded this way.
+ */
+export function isIhcWithoutAntibody(
+    slide: Pick<Slide, 'stain_kind' | 'stain_name'>
+): boolean {
+    if (slide.stain_kind !== 'ihc') return false;
+    const name = cleanStain(slide.stain_name).toLowerCase();
+    return name === '' || name === 'ihc';
 }
 
 export function normalizeBlockLabel(

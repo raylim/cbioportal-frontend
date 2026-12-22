@@ -6,7 +6,13 @@ import {
     UNMATCHED_SAMPLE_ID,
     WsiStainKind,
 } from './wsiViewerTypes';
-import { cleanStain, fmtFileSize, normalizeBlockLabel } from './wsiNavUtils';
+import {
+    cleanStain,
+    fmtFileSize,
+    IHC_UNKNOWN_ANTIBODY,
+    isIhcWithoutAntibody,
+    normalizeBlockLabel,
+} from './wsiNavUtils';
 import { blockName, realPartDescription } from './wsiSpecimenUtils';
 import { formatSlideId } from './wsiSlideId';
 import { matchLevelHelpText, stainHelpText } from './wsiFilterHelp';
@@ -145,6 +151,7 @@ export function buildPathRows(
     const isUnmatchedSample = sample.sample_id === UNMATCHED_SAMPLE_ID;
     const stainBadge = getStainBadge(slide);
     const stainName = cleanStain(slide.stain_name);
+    const unknownAntibody = isIhcWithoutAntibody(slide);
     const sampleUrl =
         sample.sample_id && !isUnmatchedSample
             ? buildSampleUrl(studyId, sample.sample_id, patientId)
@@ -164,9 +171,12 @@ export function buildPathRows(
         {
             label: 'Stain',
             labelTip: 'Staining protocol used for this slide',
-            value: stainValue(stainBadge, stainName),
-            valueTip: `Stain group: ${stainBadge}. Stain: ${stainName ||
-                '—'}. ${stainHelpText(slide.stain_kind)}`,
+            value: unknownAntibody
+                ? IHC_UNKNOWN_ANTIBODY
+                : stainValue(stainBadge, stainName),
+            valueTip: `Stain group: ${stainBadge}. Stain: ${
+                unknownAntibody ? 'antibody not recorded' : stainName || '—'
+            }. ${stainHelpText(slide.stain_kind)}`,
         },
         {
             label: 'Sample',

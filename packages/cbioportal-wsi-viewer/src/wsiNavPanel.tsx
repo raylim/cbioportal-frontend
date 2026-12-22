@@ -18,6 +18,8 @@ import {
 import {
     abbreviatePartDesc,
     cleanStain,
+    IHC_UNKNOWN_ANTIBODY,
+    isIhcWithoutAntibody,
     compareSamplesForNavigation,
     decodeBlockCode,
     fmtFileSize,
@@ -1029,7 +1031,10 @@ function SlideItem({
         ? abbreviatePartDesc(partDisplayName(slide))
         : null;
     const blockMeaning = !partDesc ? decodeBlockCode(blockLabel) : null;
-    const stainLabel = cleanStain(slide.stain_name);
+    const unknownAntibody = isIhcWithoutAntibody(slide);
+    const stainLabel = unknownAntibody
+        ? IHC_UNKNOWN_ANTIBODY
+        : cleanStain(slide.stain_name);
     const rawGroup = (slide.stain_group || '').toLowerCase();
     const stainText =
         isHE && (rawGroup === '' || rawGroup.startsWith('h&e'))
@@ -1050,7 +1055,8 @@ function SlideItem({
             : undefined;
 
     const tooltipLines: string[] = [];
-    if (slide.stain_name) tooltipLines.push(`Stain: ${slide.stain_name}`);
+    if (unknownAntibody) tooltipLines.push(`Stain: ${IHC_UNKNOWN_ANTIBODY}`);
+    else if (slide.stain_name) tooltipLines.push(`Stain: ${slide.stain_name}`);
     if (blockLabel) tooltipLines.push(`Block: ${blockLabel}`);
     const partName = partDisplayName(slide);
     if (partName) {

@@ -1,7 +1,35 @@
-import { compareSamplesForNavigation, fmtFileSize } from './wsiNavUtils';
-import { makeSample } from './wsiTestFixtures';
+import {
+    compareSamplesForNavigation,
+    fmtFileSize,
+    isIhcWithoutAntibody,
+} from './wsiNavUtils';
+import { makeSample, makeSlide } from './wsiTestFixtures';
 
 describe('wsiNavUtils', () => {
+    describe('isIhcWithoutAntibody', () => {
+        const ihc = (stain_name: string) =>
+            makeSlide({ stain_kind: 'ihc', stain_group: 'IHC', stain_name });
+
+        it('is an IHC slide whose stain names no antibody', () => {
+            expect(isIhcWithoutAntibody(ihc('IHC'))).toBe(true);
+            expect(isIhcWithoutAntibody(ihc('ihc stain'))).toBe(true);
+            expect(isIhcWithoutAntibody(ihc(''))).toBe(true);
+        });
+
+        it('is not a slide with an antibody or another stain kind', () => {
+            expect(isIhcWithoutAntibody(ihc('PD-L1 (E1L3N)'))).toBe(false);
+            expect(isIhcWithoutAntibody(ihc('Negative control'))).toBe(false);
+            expect(isIhcWithoutAntibody(makeSlide({ stain_name: '' }))).toBe(
+                false
+            );
+            expect(
+                isIhcWithoutAntibody(
+                    makeSlide({ stain_kind: 'other', stain_name: 'IHC' })
+                )
+            ).toBe(false);
+        });
+    });
+
     describe('fmtFileSize', () => {
         it('shows MB below 1 GB and GB from there up', () => {
             expect(fmtFileSize(26.2 * 1024 * 1024)).toBe('26.2 MB');
