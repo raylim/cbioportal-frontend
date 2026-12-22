@@ -18,11 +18,11 @@ import {
 import {
     abbreviatePartDesc,
     cleanStain,
-    IHC_UNKNOWN_ANTIBODY,
-    isIhcWithoutAntibody,
     compareSamplesForNavigation,
     decodeBlockCode,
     fmtFileSize,
+    IHC_UNKNOWN_ANTIBODY,
+    isIhcWithoutAntibody,
     stainQualifier,
 } from './wsiNavUtils';
 import { getStainDotColor } from './wsiMetaUtils';

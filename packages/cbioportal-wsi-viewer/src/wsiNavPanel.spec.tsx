@@ -208,7 +208,9 @@ describe('WsiNavPanel', () => {
                     ).length
             )!;
         // The stain line under the block title (tooltips aren't rendered in the tree).
-        expect(item).toBeTruthy();
+        expect(item.props['aria-label']).toContain(
+            'Stain: IHC – unknown antibody'
+        );
         expect(flattenRenderedText(renderer.toJSON())).toContain(
             'IHC – unknown antibody'
         );
